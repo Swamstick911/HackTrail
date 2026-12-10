@@ -1,6 +1,15 @@
 import { z } from 'zod';
 
-export const sources = ['claude-code', 'codex', 'vscode', 'git', 'manual'] as const;
+export const sources = [
+  'claude-code',
+  'codex',
+  'gemini-cli',
+  'cursor',
+  'copilot-cli',
+  'vscode',
+  'git',
+  'manual',
+] as const;
 export const actors = ['user', 'agent', 'tool', 'unknown'] as const;
 export const eventKinds = [
   'user_prompt',

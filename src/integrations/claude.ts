@@ -7,6 +7,7 @@ export function connectClaude(options: HookInstallation) {
     runner: 'claude-hook.mjs',
     config: 'connection.json',
     commandFile: 'hook-command.txt',
+    statusLine: { runner: 'claude-statusline.mjs', commandFile: 'claude-statusline-command.txt' },
     events: [
       'UserPromptSubmit',
       'PreToolUse',

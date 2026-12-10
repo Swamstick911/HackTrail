@@ -3,6 +3,7 @@ import type { TrackingReport, TimeSlice } from '../../src/shared/tracking.js';
 import { durationLabel } from '../../src/shared/tracking.js';
 import type { GitContext } from '../../src/shared/events.js';
 import type { ActivityReview } from '../../src/shared/review.js';
+import { harnesses } from '../../src/shared/harnesses.js';
 import { Icon } from './icons.js';
 import { api, errorMessage } from './api.js';
 
@@ -237,26 +238,22 @@ export function TodayView({
               </div>
               {connected && <Icon name="check" className="connected-check" />}
             </div>
-            {(
-              [
-                ['claude-code', 'Claude Code'],
-                ['codex', 'Codex'],
-              ] as const
-            ).map(([source, name]) => (
-              <div className="tool-row" key={source}>
-                <span className="tool-symbol claude">
-                  <Icon name="activity" />
-                </span>
-                <div>
-                  <strong>{name}</strong>
-                  <span>
-                    {data.review.lastHookBySource[source]
-                      ? 'Last event ' + clockLabel(data.review.lastHookBySource[source])
-                      : 'No events this week'}
+            {harnesses.map((harness) => {
+              const lastHook = data.review.lastHookBySource[harness.source];
+              return (
+                <div className="tool-row" key={harness.source}>
+                  <span className="tool-symbol claude">
+                    <Icon name="activity" />
                   </span>
+                  <div>
+                    <strong>{harness.name}</strong>
+                    <span>
+                      {lastHook ? 'Last event ' + clockLabel(lastHook) : 'No events this week'}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
             <button className="full-width" onClick={onConnect}>
               Manage connections
             </button>

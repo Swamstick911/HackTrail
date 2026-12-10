@@ -3,6 +3,10 @@ import type { ActivityStore } from './store.js';
 import type { ActivityEvent } from '../shared/events.js';
 import type { TimeSample } from '../shared/tracking.js';
 import { trackingPolicy } from '../shared/tracking.js';
+import { agentSources } from '../integrations/registry.js';
+
+/** Sources a shared report may carry: Git context plus every hook adapter. */
+const reportableSources: string[] = ['git', ...agentSources];
 
 export interface SyncSelection {
   cursor: number;
@@ -73,7 +77,7 @@ export class SyncReader {
         const event = JSON.parse(row.payload) as ActivityEvent;
         if (Date.parse(event.occurredAt) < earliest || event.kind === 'work_note') continue;
         if (event.source === 'git' ? !selection.includeGit : !selection.includeAgents) continue;
-        if (!['git', 'claude-code', 'codex'].includes(event.source)) continue;
+        if (!reportableSources.includes(event.source)) continue;
         const { excerpt: _excerpt, git, ...metadata } = event.metadata;
         events.push({
           schemaVersion: 1,

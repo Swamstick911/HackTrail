@@ -1,4 +1,5 @@
 import { kindLabels, type ActivityEvent } from '../../src/shared/events.js';
+import { harnessName } from '../../src/shared/harnesses.js';
 import { Icon } from './icons.js';
 
 export function dateLabel(value: string) {
@@ -14,7 +15,7 @@ function eventDescription(event: ActivityEvent) {
   if (event.metadata.excerpt) return event.metadata.excerpt;
   if (event.metadata.toolName) return event.metadata.toolName;
   if (event.kind === 'agent_started')
-    return (event.source === 'codex' ? 'Codex' : 'The agent') + ' began working on a request.';
+    return harnessName(event.source) + ' began working on a request.';
   if (event.kind === 'git_checkpoint' && event.metadata.git)
     return (
       'Observed ' +

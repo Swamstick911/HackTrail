@@ -178,7 +178,7 @@ test('create, preview, import, inspect, export, replay, and delete', async ({ pa
     /^vscode:\/\/swamstick911\.hacktrail\/enable\?projectId=/,
   );
   await expect(page.getByRole('dialog')).toContainText(
-    'No Claude account connection or terminal command',
+    'No AI account connection or terminal command',
   );
   await page.screenshot({ path: testInfo.outputPath('setup-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });

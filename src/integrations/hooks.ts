@@ -28,6 +28,8 @@ export async function installHooks(
     config: string;
     commandFile: string;
     events: string[];
+    timeout?: number;
+    statusLine?: { runner: string; commandFile: string };
   },
 ) {
   const workspace = resolve(options.workspace);
@@ -97,10 +99,38 @@ export async function installHooks(
         ),
       }))
       .filter((group) => group.hooks.length);
-    if (!options.remove) hooks[name]!.push({ hooks: [{ type: 'command', command, timeout: 3 }] });
+    if (!options.remove)
+      hooks[name]!.push({ hooks: [{ type: 'command', command, timeout: adapter.timeout ?? 3 }] });
     if (!hooks[name]!.length) delete hooks[name];
   }
-  if (options.remove && !hadHooks) return settingsPath;
+  let hadStatusLine = false;
+  let newStatusLineCommand: string | undefined;
+  if (adapter.statusLine) {
+    let previousStatusLineCommand = '';
+    try {
+      previousStatusLineCommand = await readFile(
+        join(localDirectory, adapter.statusLine.commandFile),
+        'utf8',
+      );
+    } catch (error) {
+      if (!(error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT'))
+        throw error;
+    }
+    const statusLine = settings.statusLine as { type?: unknown; command?: unknown } | undefined;
+    hadStatusLine =
+      !!previousStatusLineCommand &&
+      statusLine?.type === 'command' &&
+      statusLine.command === previousStatusLineCommand;
+    if (options.remove) {
+      if (hadStatusLine) delete settings.statusLine;
+    } else if (!Object.hasOwn(settings, 'statusLine')) {
+      const statusLineScript =
+        '"' + join(localDirectory, adapter.statusLine.runner).replaceAll('\\', '/') + '"';
+      newStatusLineCommand = command.slice(0, -script.length) + statusLineScript;
+      settings.statusLine = { type: 'command', command: newStatusLineCommand, padding: 0 };
+    }
+  }
+  if (options.remove && !hadHooks && !hadStatusLine) return settingsPath;
   await mkdir(localDirectory, { recursive: true, mode: 0o700 });
   await mkdir(dirname(settingsPath), { recursive: true });
   const nextSettings = JSON.stringify({ ...settings, hooks }, null, 2) + '\n';
@@ -121,6 +151,18 @@ export async function installHooks(
   await writeFile(join(localDirectory, adapter.commandFile), command, { mode: 0o600 });
   if (!options.remove) {
     await copyFile(options.bundlePath, join(localDirectory, adapter.runner));
+    if (adapter.statusLine && (newStatusLineCommand || hadStatusLine)) {
+      await copyFile(
+        join(dirname(options.bundlePath), adapter.statusLine.runner),
+        join(localDirectory, adapter.statusLine.runner),
+      );
+      if (newStatusLineCommand)
+        await writeFile(
+          join(localDirectory, adapter.statusLine.commandFile),
+          newStatusLineCommand,
+          { mode: 0o600 },
+        );
+    }
     await writeFile(
       join(localDirectory, adapter.config),
       JSON.stringify({ projectId: options.projectId, url: new LocalClient(options.url).baseUrl }),

@@ -2,7 +2,7 @@
 
 A local tracker and shared project platform for people building with AI.
 
-HackTrail estimates editor activity from VS Code, collects Claude Code and Codex events live, and keeps Git checkpoints and notes alongside the work. Editor time and agent time stay separate. The shared platform adds accounts, offline editor sync, project statistics, public profiles, scoped API keys, and selected-period reports.
+HackTrail estimates editor activity from VS Code, collects Claude Code, Codex, and Gemini CLI events live, and keeps Git checkpoints and notes alongside the work. Editor time and agent time stay separate. The shared platform adds accounts, offline editor sync, project statistics, public profiles, scoped API keys, and selected-period reports.
 
 ## Start the platform
 
@@ -17,10 +17,10 @@ Use Node.js 26. Open http://127.0.0.1:47657, create an account, and open **Conne
 ## Start with VS Code
 
 1. Install `hacktrail.vsix` using **Extensions: Install from VSIX** in VS Code.
-2. Open your project folder. Accept **Enable tracking** in the HackTrail prompt and choose optional Git, Claude, and Codex collection.
+2. Open your project folder. Accept **Enable tracking** in the HackTrail prompt and choose optional Git, Claude, Codex, and Gemini CLI collection.
 3. Start working. HackTrail opens the dashboard and handles the collector, project, Git observations, and agent hook installation automatically.
 
-Choose **Editor only** in the prompt to skip Claude, Codex, and Git collection. Dismissing it leaves tracking off. You can return with **HackTrail: Enable Tracking** from the command palette. Restart an existing Claude session once after setup so it loads the hooks. In Codex, open `/hooks` to review and trust the new hooks before collection starts. Existing HackTrail installations must accept the new setup before Git or Codex collection is enabled.
+Choose **Editor only** in the prompt to skip Claude, Codex, Gemini CLI, and Git collection. Dismissing it leaves tracking off. You can return with **HackTrail: Enable Tracking** from the command palette. Restart an existing Claude session once after setup so it loads the hooks. In Codex and Gemini CLI, open `/hooks` to review and trust the new hooks before collection starts. Existing HackTrail installations must accept the new setup before Git, Codex, or Gemini CLI collection is enabled.
 
 No terminal command, API key, or separately installed Node.js is needed for local extension tracking. Account sync is optional: run **HackTrail: Connect Account**, choose what to upload, and approve the editor in your browser. Setup reuses Node.js 26 if available; otherwise it downloads a pinned runtime from nodejs.org and checks its SHA-256 digest before running it. Subsequent starts work offline.
 
@@ -59,15 +59,19 @@ This is an estimate of editor activity, not verified human working time. Focus a
 
 Use the dashboard's **How is this counted?** link for the current rules. Exports include raw time samples, counted intervals, and policy version 1.
 
-## Claude Code and Codex
+## AI harnesses
 
-Choosing the Claude or Codex collection option in VS Code installs its project-local hooks. Codex requires a supported version with lifecycle hooks and approval through `/hooks`; see the [Codex hook documentation](https://learn.chatgpt.com/docs/hooks). The installer keeps existing settings and other hooks, saves a backup when settings change, and ignores local tracking files in Git. Repeating setup does not duplicate hooks or projects.
+Claude Code, Codex, Gemini CLI, Cursor, and GitHub Copilot CLI are observed through their lifecycle hooks. Choosing a harness in the VS Code prompt installs its project-local hooks. Codex and Gemini CLI require a supported version with lifecycle hooks and approval through their hooks panel; see the [Codex hook documentation](https://learn.chatgpt.com/docs/hooks) and the [Gemini CLI hook documentation](https://geminicli.com/docs/hooks/). Gemini CLI treats a changed hook command as a new, untrusted hook, so approve it again after an update. The installer keeps existing settings and other hooks, saves a backup when settings change, and ignores local tracking files in Git. Repeating setup does not duplicate hooks or projects.
+
+Claude Code also gets a project status line showing today's editor time and separate agent time, for example `HackTrail · 1h 12m today · agent 34m`; it reads only the local collector and shows `HackTrail · offline` on errors or after 800 ms. Existing status lines are preserved, and disabling Claude tracking removes only HackTrail's status line.
+
+Cursor uses `.cursor/hooks.json`; Copilot CLI uses `.github/hooks/hacktrail.json`. Use a trusted workspace, approve Cursor CLI project hooks through `/hooks-trust`, and restart Copilot CLI to load changes. Both adapters are built from official docs and have not yet been exercised against installed tools. Copilot versions that omit session identifiers produce no events. See the [adapter notes](docs/adapters.md) for verified fields and limitations; this installation does not cover GitHub's cloud agent.
 
 Hooks record prompts as events without storing their text, tool names and outcomes, and agent start/finish events. They do not store code, prompts, tool arguments, or outputs. The dashboard updates automatically.
 
 Agent time is elapsed time between paired start and finish hooks, so it can include waiting. Interrupted runs count up to the recorded interrupt. Missing boundaries and runs longer than 12 hours are excluded. Overlapping runs count once, and runs crossing the report boundary are clipped. Agent time is never added to editor time. Review shows the overlap and agent runtime without editor signals. Neither the overlap nor its absence proves attention, learning, or unassisted work.
 
-If the collector is offline, hook events are queued locally and retry on the next hook, up to 5,000 queued entries. **HackTrail: Disable Claude Tracking** and **HackTrail: Disable Codex Tracking** remove only the chosen adapter's hooks. Restart existing agent sessions afterward. Editor pause controls affect editor time; use these separate commands to stop agent collection.
+If the collector is offline, hook events are queued locally and retry on the next hook, up to 5,000 queued entries. **HackTrail: Disable Claude Tracking**, **HackTrail: Disable Codex Tracking**, **HackTrail: Disable Gemini Tracking**, **HackTrail: Disable Cursor Tracking**, and **HackTrail: Disable Copilot Tracking** remove only the chosen adapter's hooks. Restart existing agent sessions afterward. Editor pause controls affect editor time; use these separate commands to stop agent collection.
 
 For setups without VS Code, the optional CLI remains available:
 
@@ -76,7 +80,15 @@ npm run connect:claude -- --project YOUR_PROJECT_ID --workspace "YOUR_PROJECT_FO
 npm run connect:claude -- --workspace "YOUR_PROJECT_FOLDER" --remove
 npm run connect:codex -- --project YOUR_PROJECT_ID --workspace "YOUR_PROJECT_FOLDER"
 npm run connect:codex -- --workspace "YOUR_PROJECT_FOLDER" --remove
+npm run connect:gemini -- --project YOUR_PROJECT_ID --workspace "YOUR_PROJECT_FOLDER"
+npm run connect:gemini -- --workspace "YOUR_PROJECT_FOLDER" --remove
+npm run connect:cursor -- --project YOUR_PROJECT_ID --workspace "YOUR_PROJECT_FOLDER"
+npm run connect:cursor -- --workspace "YOUR_PROJECT_FOLDER" --remove
+npm run connect:copilot -- --project YOUR_PROJECT_ID --workspace "YOUR_PROJECT_FOLDER"
+npm run connect:copilot -- --workspace "YOUR_PROJECT_FOLDER" --remove
 ```
+
+Harnesses without documented lifecycle hooks, and AI used in a browser chat window, are not observable this way. A gap in agent events means HackTrail did not see what happened; it does not mean the work was unassisted. [Adding an adapter](docs/adapters.md) covers the event contract, the supported harnesses, and the limits of a third-party adapter.
 
 ## Git context
 
@@ -124,7 +136,7 @@ npm run test:e2e:platform
 
 `check` runs formatting, type checking, unit/integration tests, and a complete production build including the VSIX. Browser tests use a temporary database on port 47655 and temporary agent workspaces. Use `npm run format` to format edits.
 
-The stack is TypeScript, Fastify, SQLite, React, and Vite. See the [API contract](docs/api.md), [live tracking design](docs/live-tracking.md), and [UI research](docs/ui-design.md).
+The stack is TypeScript, Fastify, SQLite, React, and Vite. See the [API contract](docs/api.md), [harness adapters](docs/adapters.md), [live tracking design](docs/live-tracking.md), and [UI research](docs/ui-design.md).
 
 ## Adoption plan
 

@@ -52,6 +52,18 @@
         "title": "HackTrail: Disable Codex Tracking"
       },
       {
+        "command": "hacktrail.disableGemini",
+        "title": "HackTrail: Disable Gemini Tracking"
+      },
+      {
+        "command": "hacktrail.disableCursor",
+        "title": "HackTrail: Disable Cursor Tracking"
+      },
+      {
+        "command": "hacktrail.disableCopilot",
+        "title": "HackTrail: Disable Copilot Tracking"
+      },
+      {
         "command": "hacktrail.disableGit",
         "title": "HackTrail: Disable Git Collection"
       },

@@ -6,8 +6,7 @@ import type { TimeSample } from '../../../src/shared/tracking.js';
 import type { ActivityEvent, GitContext, Project } from '../../../src/shared/events.js';
 import { join } from 'node:path';
 import { realpath } from 'node:fs/promises';
-import { connectClaude } from '../../../src/integrations/claude.js';
-import { connectCodex } from '../../../src/integrations/codex.js';
+import { agentAdapter, agentAdapters } from '../../../src/integrations/registry.js';
 import { observeGit } from '../../../src/integrations/git.js';
 import { CollectorManager, defaultCollectorUrl } from './collector.js';
 import {
@@ -431,18 +430,12 @@ export function activate(context: vscode.ExtensionContext) {
                   key: 'git',
                   picked: true,
                 },
-                {
-                  label: 'Claude Code activity',
-                  description: 'Tool names, outcomes, and agent runtime',
-                  key: 'claude',
+                ...agentAdapters.map((adapter) => ({
+                  label: adapter.label,
+                  description: adapter.description,
+                  key: adapter.id,
                   picked: true,
-                },
-                {
-                  label: 'Codex activity',
-                  description: 'Tool names, outcomes, and agent runtime; requires /hooks trust',
-                  key: 'codex',
-                  picked: true,
-                },
+                })),
               ],
               {
                 canPickMany: true,
@@ -453,8 +446,7 @@ export function activate(context: vscode.ExtensionContext) {
           : [];
       if (!collection) return;
       const collects = (source: string) => collection.some((item) => item.key === source);
-      let claudeReady = false;
-      let codexReady = false;
+      const ready: string[] = [];
       await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: 'Setting up HackTrail' },
         async (progress) => {
@@ -490,37 +482,28 @@ export function activate(context: vscode.ExtensionContext) {
           await context.workspaceState.update('enabled', true);
           await context.workspaceState.update('evidenceSetupSeen', true);
           await context.workspaceState.update('gitEnabled', collects('git'));
-          await context.workspaceState.update('claudeEnabled', collects('claude'));
-          await context.workspaceState.update('codexEnabled', collects('codex'));
+          for (const adapter of agentAdapters)
+            await context.workspaceState.update(adapter.id + 'Enabled', collects(adapter.id));
           if (choice === 'Enable tracking') {
-            try {
-              if (collects('claude')) {
-                await installAgent('claude', report);
-                claudeReady = true;
-              } else await removeAgent('claude');
-            } catch (error) {
-              void vscode.window.showWarningMessage(
-                'Editor tracking is ready, but Claude setup needs attention: ' +
-                  message(error) +
-                  ' Run HackTrail: Enable Tracking to retry.',
-              );
-            }
-            try {
-              if (collects('codex')) {
-                await installAgent('codex', report);
-                codexReady = true;
-              } else await removeAgent('codex');
-            } catch (error) {
-              void vscode.window.showWarningMessage(
-                'Editor tracking is ready, but Codex setup needs attention: ' +
-                  message(error) +
-                  ' Run HackTrail: Enable Tracking to retry.',
-              );
+            for (const adapter of agentAdapters) {
+              try {
+                if (collects(adapter.id)) {
+                  await installAgent(adapter.id, report);
+                  ready.push(adapter.id);
+                } else await removeAgent(adapter.id);
+              } catch (error) {
+                void vscode.window.showWarningMessage(
+                  'Editor tracking is ready, but ' +
+                    adapter.name +
+                    ' setup needs attention: ' +
+                    message(error) +
+                    ' Run HackTrail: Enable Tracking to retry.',
+                );
+              }
             }
             await pollGit();
           } else {
-            await removeAgent('claude');
-            await removeAgent('codex');
+            for (const adapter of agentAdapters) await removeAgent(adapter.id);
           }
           setFocus();
           await flush();
@@ -530,11 +513,15 @@ export function activate(context: vscode.ExtensionContext) {
         },
       );
       void vscode.window.showInformationMessage(
-        codexReady
-          ? 'HackTrail is ready. In Codex, open /hooks to review and trust the new hooks. Restart an existing Claude session once.'
-          : claudeReady
-            ? 'HackTrail is ready. New Claude sessions will load the local hooks; restart an existing session once.'
-            : 'HackTrail is ready. Editor activity stays on this computer.',
+        ready.length
+          ? [
+              'HackTrail is ready.',
+              ...agentAdapters
+                .filter((adapter) => ready.includes(adapter.id) && adapter.trustNote)
+                .map((adapter) => adapter.trustNote as string),
+              'Restart existing agent sessions once so they load the local hooks.',
+            ].join(' ')
+          : 'HackTrail is ready. Editor activity stays on this computer.',
       );
     } catch (error) {
       void vscode.window.showErrorMessage(message(error));
@@ -547,12 +534,9 @@ export function activate(context: vscode.ExtensionContext) {
     return error instanceof Error ? error.message : 'Could not set up HackTrail.';
   }
 
-  async function installAgent(
-    adapter: 'claude' | 'codex',
-    report: (message: string) => void = () => {},
-  ) {
+  async function installAgent(adapter: string, report: (message: string) => void = () => {}) {
     if (!connection?.workspacePath) return;
-    await (adapter === 'claude' ? connectClaude : connectCodex)({
+    await agentAdapter(adapter).connect({
       workspace: connection.workspacePath,
       projectId: connection.projectId,
       url: connection.url,
@@ -561,9 +545,9 @@ export function activate(context: vscode.ExtensionContext) {
     });
   }
 
-  async function removeAgent(adapter: 'claude' | 'codex') {
+  async function removeAgent(adapter: string) {
     if (!connection?.workspacePath) return;
-    await (adapter === 'claude' ? connectClaude : connectCodex)({
+    await agentAdapter(adapter).connect({
       workspace: connection.workspacePath,
       url: connection.url,
       remove: true,
@@ -610,8 +594,9 @@ export function activate(context: vscode.ExtensionContext) {
     if (
       !connection ||
       (!enabled &&
-        !context.workspaceState.get('claudeEnabled', false) &&
-        !context.workspaceState.get('codexEnabled', false) &&
+        !agentAdapters.some((adapter) =>
+          context.workspaceState.get(adapter.id + 'Enabled', false),
+        ) &&
         !context.workspaceState.get('gitEnabled', false)) ||
       settingUp
     )
@@ -619,8 +604,9 @@ export function activate(context: vscode.ExtensionContext) {
     lastRestartAttempt = Date.now();
     try {
       await collector.ensure(connection.url);
-      for (const adapter of ['claude', 'codex'] as const) {
-        if (context.workspaceState.get(adapter + 'Enabled', false)) await installAgent(adapter);
+      for (const adapter of agentAdapters) {
+        if (context.workspaceState.get(adapter.id + 'Enabled', false))
+          await installAgent(adapter.id);
       }
       await pollGit();
       await flush();
@@ -653,20 +639,19 @@ export function activate(context: vscode.ExtensionContext) {
         await vscode.env.asExternalUri(vscode.Uri.parse(platform.origin)),
       );
     }),
-    ...(['claude', 'codex'] as const).map((adapter) =>
-      vscode.commands.registerCommand(
-        adapter === 'claude' ? 'hacktrail.disableClaude' : 'hacktrail.disableCodex',
-        async () => {
-          try {
-            await removeAgent(adapter);
-            void vscode.window.showInformationMessage(
-              'HackTrail ' + adapter + ' hooks removed. Restart the agent session to apply this.',
-            );
-          } catch (error) {
-            void vscode.window.showErrorMessage(message(error));
-          }
-        },
-      ),
+    ...agentAdapters.map((adapter) =>
+      vscode.commands.registerCommand(adapter.disableCommand, async () => {
+        try {
+          await removeAgent(adapter.id);
+          void vscode.window.showInformationMessage(
+            'HackTrail ' +
+              adapter.name +
+              ' hooks removed. Restart the agent session to apply this.',
+          );
+        } catch (error) {
+          void vscode.window.showErrorMessage(message(error));
+        }
+      }),
     ),
     vscode.commands.registerCommand('hacktrail.disableGit', async () => {
       remember(clock.tick(Date.now()));

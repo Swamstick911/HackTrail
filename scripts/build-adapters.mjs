@@ -1,5 +1,14 @@
 import { build } from 'esbuild';
-import { copyFileSync, cpSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+
+// Every hook adapter in src/integrations/registry.ts has one src/cli/<id>-hook.ts
+// entry point, so the entry points on disk are the set to bundle. Globbing keeps
+// this script independent of build order; the registry stays the source of truth
+// for adapter behaviour.
+const adapters = readdirSync('src/cli')
+  .filter((name) => name.endsWith('-hook.ts'))
+  .map((name) => name.slice(0, -'-hook.ts'.length))
+  .sort();
 
 await build({
   entryPoints: ['src/server/main.ts'],
@@ -24,19 +33,16 @@ await build({
   external: ['vscode'],
   outfile: 'extensions/vscode/dist/extension.cjs',
 });
-for (const adapter of ['claude', 'codex']) {
+for (const runner of [...adapters.map((adapter) => adapter + '-hook'), 'claude-statusline']) {
   await build({
-    entryPoints: ['src/cli/' + adapter + '-hook.ts'],
+    entryPoints: ['src/cli/' + runner + '.ts'],
     bundle: true,
     platform: 'node',
     format: 'esm',
     target: 'node26',
-    outfile: 'dist/cli/' + adapter + '-hook.mjs',
+    outfile: 'dist/cli/' + runner + '.mjs',
   });
   copyFileSync('LICENSE', 'extensions/vscode/LICENSE');
-  copyFileSync(
-    'dist/cli/' + adapter + '-hook.mjs',
-    'extensions/vscode/dist/' + adapter + '-hook.mjs',
-  );
+  copyFileSync('dist/cli/' + runner + '.mjs', 'extensions/vscode/dist/' + runner + '.mjs');
 }
 mkdirSync('releases', { recursive: true });

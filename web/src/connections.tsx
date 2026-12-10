@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Project } from '../../src/shared/events.js';
+import { harnessList } from '../../src/shared/harnesses.js';
 import { api, downloadExtension, errorMessage } from './api.js';
 import { Dialog } from './dialogs.js';
 import { Icon } from './icons.js';
@@ -88,16 +89,16 @@ export function ConnectionsDialog({ project, onClose }: { project: Project; onCl
             automatically.
           </p>
           <p className="callout">
-            Claude, Codex, and Git collection are included when you choose{' '}
-            <strong>Enable tracking</strong>. No Claude account connection or terminal command is
-            needed. Choose <strong>Editor only</strong> to skip all three.
+            Git and agent collection for {harnessList()} are included when you choose{' '}
+            <strong>Enable tracking</strong>. No AI account connection or terminal command is
+            needed. Choose <strong>Editor only</strong> to skip them all.
           </p>
           <p className="small muted">
             Everything stays on this computer. We collect activity timestamps, tool names, outcomes,
             agent runtime, and Git commit IDs, branch names, and change counts. Code, prompt text,
-            tool arguments, and output are excluded. Restart an existing Claude session once to load
-            the hooks. In Codex, open /hooks to review and trust the new hooks. Until then, no Codex
-            activity is recorded.
+            tool arguments, and output are excluded. Restart an existing agent session once to load
+            the hooks. In Codex and Gemini CLI, open the hooks panel to review and trust the new
+            hooks. Until then, that harness records no activity.
           </p>
           {available === false && (
             <p className="small muted">
@@ -141,7 +142,7 @@ export function TimePolicyDialog({ onClose }: { onClose: () => void }) {
         </dd>
         <dt>Agent work stays separate</dt>
         <dd>
-          Claude and Codex runtime comes from paired live start and stop hooks. Overlapping runs
+          {harnessList()} runtime comes from paired live start and stop hooks. Overlapping runs
           count once. It is never added to editor time. Interrupted runs count up to their interrupt
           event. Unmatched boundaries and runs longer than 12 hours are excluded.
         </dd>
