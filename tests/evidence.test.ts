@@ -198,3 +198,27 @@ describe('Git observations from a real repository', () => {
     expect(await observeGit(join(directory, 'nested'), 'project-one')).toBeNull();
   });
 });
+
+it('reports an unclosed run that began before the selected period', () => {
+  // A run that starts before the range and never stops has unknown extent. It
+  // must stay visible as incomplete; reporting no agent activity at all would
+  // present an unterminated run as an absence of one.
+  const events = [boundary('codex', 'agent_started', 0, 'open')];
+  expect(reviewActivity(events, { from: Date.parse(at(5)), to: Date.parse(at(20)) })).toMatchObject(
+    { agentMs: 0, closedRuns: 0, incompleteRuns: 1 },
+  );
+});
+
+it('stops reporting an unclosed run once it can no longer have contributed runtime', () => {
+  // Beyond the 12-hour cap the run could not have counted, so every later
+  // report would otherwise carry the same warning forever.
+  const events = [boundary('codex', 'agent_started', 0, 'open')];
+  const from = Date.parse(at(13 * 3600));
+  expect(reviewActivity(events, { from, to: from + 60_000 })).toMatchObject({ incompleteRuns: 0 });
+});
+
+it('still reports an unclosed run inside an open-ended review', () => {
+  expect(reviewActivity([boundary('codex', 'agent_started', 0, 'open')])).toMatchObject({
+    incompleteRuns: 1,
+  });
+});

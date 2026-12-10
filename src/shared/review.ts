@@ -72,7 +72,14 @@ export function reviewActivity(
       openRuns.delete(key);
     }
   }
-  for (const start of openRuns.values()) if (inRange(start)) incompleteRuns++;
+  for (const start of openRuns.values()) {
+    if (start >= to) continue;
+    // A run that never stopped has unknown extent, so one that began before the
+    // range still overlaps it. Past the maximum run length it could not have
+    // contributed countable runtime, and repeating the warning forever would be
+    // noise rather than evidence.
+    if (inRange(start) || to - start <= maxAgentRunMs) incompleteRuns++;
+  }
   const agent = merge(ranges);
   const editor = merge(
     (options.slices ?? []).map((slice) =>
