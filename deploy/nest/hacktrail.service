@@ -1,0 +1,13 @@
+[Unit]
+Description=HackTrail platform
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/root/hacktrail
+ExecStart=/bin/bash -c 'source /root/.nvm/nvm.sh && exec node --env-file-if-exists=.env dist/platform/main.js'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

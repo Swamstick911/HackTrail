@@ -48,7 +48,9 @@ describe('automatic workspace setup', () => {
     vi.spyOn(window, 'showQuickPick').mockImplementation(async (items) => items);
     ensure.mockReset().mockResolvedValue(undefined);
     runtime.mockReset().mockResolvedValue(process.execPath);
-    directory = mkdtempSync(join(tmpdir(), 'hacktrail-setup-'));
+    // Windows may report the temp folder with a short 8.3 name (RUNNER~1); the
+    // installer writes the long path, so compare against the resolved path.
+    directory = realpathSync.native(mkdtempSync(join(tmpdir(), 'hacktrail-setup-')));
     mkdirSync(join(directory, 'dist'));
     for (const adapter of agentAdapters)
       writeFileSync(join(directory, 'dist', adapter.id + '-hook.mjs'), 'export {};');

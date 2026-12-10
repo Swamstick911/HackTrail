@@ -130,6 +130,20 @@ Run the process under your host's service manager with restart handling and log 
 
 Stop the platform before copying its entire data directory and authentication secret for a consistent backup. Keep backups private. Restore both `auth.sqlite` and `activity.sqlite` together, including any SQLite sidecar files present in the stopped backup. JSON project/report exports are inspection records, not restorable server backups. Keep one server process per database directory; do not place SQLite on a shared network filesystem or ephemeral function storage.
 
+### Automatic updates on a single server
+
+`deploy/nest/` holds a pull-based deploy for one Linux server with systemd, written for Hack Club Nest. A timer runs `autodeploy.sh` every two minutes. When `origin/main` has a new commit, it waits until every GitHub check on that commit has passed, then fast-forwards, runs `npm ci` and `npm run build`, restarts the service and waits for `/api/health`. If the build fails or the service does not come back healthy, it resets to the previous commit, rebuilds, restarts, and records the bad commit in `~/.hacktrail-deploy-skip` so it is not retried. Commits whose checks fail are skipped the same way. No deploy credentials are stored on GitHub.
+
+The units assume the checkout is `/root/hacktrail` and Node comes from nvm. Install them once:
+
+```sh
+cd ~/hacktrail && git pull
+cp deploy/nest/hacktrail-autodeploy.service deploy/nest/hacktrail-autodeploy.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now hacktrail-autodeploy.timer
+```
+
+Follow deploys with `journalctl -u hacktrail-autodeploy -f`. Run one immediately with `systemctl start hacktrail-autodeploy`. `deploy/nest/hacktrail.service` is the matching service unit for the platform itself. Unauthenticated GitHub API calls are rate limited per IP; on a shared host the script simply retries on the next run.
+
 ## Verification and remaining release gates
 
 ```sh

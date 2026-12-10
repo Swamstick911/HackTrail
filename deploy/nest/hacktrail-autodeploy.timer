@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for HackTrail updates every two minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+RandomizedDelaySec=20s
+
+[Install]
+WantedBy=timers.target

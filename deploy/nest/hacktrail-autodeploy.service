@@ -1,0 +1,10 @@
+[Unit]
+Description=Deploy the latest checked HackTrail commit
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/hacktrail
+ExecStart=/bin/bash /root/hacktrail/deploy/nest/autodeploy.sh
+TimeoutStartSec=20min
