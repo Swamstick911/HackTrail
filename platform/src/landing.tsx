@@ -248,8 +248,8 @@ export function Landing({
               </span>
               <h3>Install the extension</h3>
               <p>
-                Add HackTrail to VS Code and connect your account. Using Cursor or VSCodium? Install
-                the same VSIX.
+                One line in your project folder installs it into VS Code, Cursor, VSCodium or
+                Windsurf and connects your account.
               </p>
             </li>
             <li>

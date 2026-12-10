@@ -65,6 +65,10 @@ Profiles start public, with an opt-out in Settings. Synced projects start privat
 
 A streak counts consecutive days with at least 15 minutes of editor activity, the same threshold Hackatime uses. An unfinished today does not break it. Profiles show the current streak and a 26-week heatmap built from the same counted time.
 
+## One-line install
+
+`/install.sh` (macOS and Linux) and `/install.ps1` (Windows) are generated per server: each carries this server's `HACKTRAIL_ORIGIN` and the SHA-256 of the extension package it serves. The Connections page shows the commands. Run from a project folder, a script installs the extension into every VS Code-based editor it finds (VS Code, Insiders, VSCodium, Cursor, Windsurf), opens the folder, and opens the extension's account link for this server. Editors that reject the package are skipped with a message. Run from the home folder, it only installs.
+
 ## Hack Club Auth
 
 Set `HACKCLUB_CLIENT_ID` and `HACKCLUB_CLIENT_SECRET` to enable **Continue with Hack Club**. Create the client at [auth.hackclub.com/developer/apps](https://auth.hackclub.com/developer/apps) with the redirect URI `HACKTRAIL_ORIGIN/api/auth/callback/hackclub`. HackTrail requests `openid profile email name slack_id verification_status`, the scopes Hack Club Auth offers community apps, and uses PKCE with a nonce. New apps start as `community_untrusted`, which shows a warning on the consent screen until Hack Club promotes the app.

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CredentialScope } from '../../src/platform/contracts.js';
 import { api, useAction, useResource } from './api.js';
-import { Empty, Icon, Loading, Notice, PageHeader } from './components.js';
+import { CopyField, Empty, Icon, Loading, Notice, PageHeader } from './components.js';
 import type { PlatformMeta } from './auth.js';
 
 interface DeviceKey {
@@ -39,13 +39,27 @@ export function Connections() {
             Automatic idle detection, an offline queue, and optional Git, Claude Code, Codex, and
             Gemini CLI activity.
           </p>
-          <ol className="plain-list numbered">
-            <li>
-              Install the HackTrail VSIX using <strong>Extensions: Install from VSIX</strong>.
-            </li>
-            <li>Open your project and choose what to collect.</li>
-            <li>Connect your account, then approve the browser code.</li>
-          </ol>
+          {meta.data?.extensionAvailable && (
+            <div className="install-commands">
+              <p className="small">
+                Open a terminal in your project folder and paste one line. It installs the extension
+                into VS Code (and Cursor, VSCodium or Windsurf if you have them), opens the folder,
+                and starts connecting this account.
+              </p>
+              <CopyField
+                label="macOS and Linux"
+                value={'curl -fsSL ' + location.origin + '/install.sh | sh'}
+              />
+              <CopyField
+                label="Windows PowerShell"
+                value={'irm ' + location.origin + '/install.ps1 | iex'}
+              />
+            </div>
+          )}
+          <p className="small muted">
+            Prefer to do it by hand? Download the extension, install it with{' '}
+            <strong>Extensions: Install from VSIX</strong>, open your project, then connect.
+          </p>
           <div className="actions">
             {meta.data?.extensionAvailable ? (
               <a className="button primary" href="/api/integrations/vscode">

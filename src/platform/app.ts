@@ -19,6 +19,7 @@ import {
 import { calendarDate, dashboard, dateRange, dayStart } from './analytics.js';
 import { DeviceAuthorization } from './devices.js';
 import { WakaTimeReceiver } from './wakatime.js';
+import { extensionDigest, powerShellInstaller, shellInstaller } from './installer.js';
 import { createReport, previewReport, reportOptionsSchema, sharedReport } from './reports.js';
 import {
   badgeSvg,
@@ -601,6 +602,18 @@ export function createPlatform(options: PlatformOptions) {
     return body;
   });
 
+  const digest = () =>
+    options.extensionPath && existsSync(options.extensionPath)
+      ? extensionDigest(options.extensionPath)
+      : null;
+  app.get('/install.sh', async (_request, reply) => {
+    reply.header('Content-Type', 'text/x-shellscript; charset=utf-8');
+    return shellInstaller(options.origin, digest());
+  });
+  app.get('/install.ps1', async (_request, reply) => {
+    reply.header('Content-Type', 'text/plain; charset=utf-8');
+    return powerShellInstaller(options.origin, digest());
+  });
   app.get('/api/integrations/vscode', async (_request, reply) => {
     if (!options.extensionPath || !existsSync(options.extensionPath))
       throw new StoreError('The extension package is not available on this server.', 404);

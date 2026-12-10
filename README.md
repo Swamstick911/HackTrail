@@ -16,6 +16,15 @@ Use Node.js 26. Open http://127.0.0.1:47657, create an account, and open **Conne
 
 ## Start with VS Code
 
+The quickest way is one line, run from your project folder. It uses the platform you sign in to (replace the address with your own server):
+
+```sh
+curl -fsSL https://hacktrail.dino.icu/install.sh | sh        # macOS and Linux
+irm https://hacktrail.dino.icu/install.ps1 | iex             # Windows PowerShell
+```
+
+The script downloads the extension from that server, checks its SHA-256, installs it into VS Code and any of Cursor, VSCodium and Windsurf it finds, then opens the folder and starts **Connect Account**. It changes nothing else, and every tracking choice still happens in the editor's prompts. To install by hand instead:
+
 1. Install `hacktrail.vsix` using **Extensions: Install from VSIX** in VS Code.
 2. Open your project folder. Accept **Enable tracking** in the HackTrail prompt and choose optional Git, Claude, Codex, and Gemini CLI collection.
 3. Start working. HackTrail opens the dashboard and handles the collector, project, Git observations, and agent hook installation automatically.
