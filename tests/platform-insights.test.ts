@@ -171,12 +171,11 @@ describe('public sharing surfaces', () => {
     const response = await get('/.well-known/trackertracker.json');
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
-      version: 1,
+      trackertracker: 1,
       hours_total: 1.5,
       users: 1,
-      wp_approved: 0,
-      ysws_programs: [],
     });
+    expect(response.json()).not.toHaveProperty('wp_approved');
     expect(response.body).not.toContain('ada');
   });
   it('ranks opted-in builders by period with streaks', async () => {

@@ -589,12 +589,12 @@ export function createPlatform(options: PlatformOptions) {
       .get(now, now - 7 * 86_400_000, now - 7 * 86_400_000, now) as { ms: number };
     const hours = (ms: number) => Math.round((ms / 3_600_000) * 10) / 10;
     const body = {
-      version: 1,
+      // Spec: https://trackertracker.getclack.club/llms.txt. wp_approved and ysws_programs are
+      // omitted until real approvals exist; the spec asks trackers not to estimate them.
+      trackertracker: 1,
       hours_total: hours(total.ms),
       hours_week: hours(week.ms),
       users: total.users,
-      wp_approved: 0,
-      ysws_programs: [],
       updated_at: new Date(now).toISOString(),
     };
     trackerCache = { at: now, body };
