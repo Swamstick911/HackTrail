@@ -49,14 +49,41 @@ export class PlatformStore {
     return this.activity.forScope(id);
   }
 
-  ensureProfile(user: { id: string; name: string; username?: string | null }) {
+  ensureProfile(user: {
+    id: string;
+    name: string;
+    username?: string | null;
+    email?: string | null;
+    slackId?: string | null;
+    hackClubVerification?: string | null;
+  }) {
     const existing = this.database
       .prepare('SELECT payload FROM profiles WHERE id = ?')
       .get(user.id) as { payload: string } | undefined;
-    if (existing) return JSON.parse(existing.payload) as Profile;
+    if (existing) {
+      const profile = JSON.parse(existing.payload) as Profile;
+      const slackId = user.slackId || undefined;
+      const verification = user.hackClubVerification || undefined;
+      if (
+        (slackId && slackId !== profile.slackId) ||
+        (verification && verification !== profile.hackClubVerification)
+      ) {
+        const updated = {
+          ...profile,
+          slackId: slackId ?? profile.slackId,
+          hackClubVerification: verification ?? profile.hackClubVerification,
+        };
+        this.claimSlackId(user.id, updated.slackId);
+        this.database
+          .prepare('UPDATE profiles SET payload = ? WHERE id = ?')
+          .run(JSON.stringify(updated), user.id);
+        return updated;
+      }
+      return profile;
+    }
     const profile: Profile = {
       id: user.id,
-      handle: user.username?.toLowerCase() || 'builder-' + digest(user.id).slice(0, 16),
+      handle: this.availableHandle(user),
       name: user.name.slice(0, 80),
       bio: '',
       timezone: 'UTC',
@@ -64,11 +91,70 @@ export class PlatformStore {
       leaderboard: false,
       dailyGoalMinutes: 60,
       createdAt: new Date().toISOString(),
+      ...(user.slackId ? { slackId: user.slackId } : {}),
+      ...(user.hackClubVerification ? { hackClubVerification: user.hackClubVerification } : {}),
     };
+    this.claimSlackId(user.id, profile.slackId);
     this.database
       .prepare('INSERT INTO profiles (id, handle, payload) VALUES (?, ?, ?)')
       .run(profile.id, profile.handle, JSON.stringify(profile));
     return profile;
+  }
+
+  /** A Slack ID belongs to one account; a newer verified sign-in takes it over. */
+  private claimSlackId(owner: string, slackId: string | undefined) {
+    if (!slackId) return;
+    const rows = this.database
+      .prepare(
+        "SELECT id, payload FROM profiles WHERE json_extract(payload, '$.slackId') = ? AND id != ?",
+      )
+      .all(slackId, owner) as { id: string; payload: string }[];
+    for (const row of rows) {
+      const { slackId: _removed, ...rest } = JSON.parse(row.payload) as Profile;
+      this.database
+        .prepare('UPDATE profiles SET payload = ? WHERE id = ?')
+        .run(JSON.stringify(rest), row.id);
+    }
+  }
+
+  private availableHandle(user: {
+    id: string;
+    name: string;
+    username?: string | null;
+    email?: string | null;
+  }) {
+    const base = (user.username || user.email?.split('@')[0] || user.name)
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^[-_]+|[-_]+$/g, '')
+      .slice(0, 28);
+    const taken = (handle: string) =>
+      Boolean(this.database.prepare('SELECT 1 FROM profiles WHERE handle = ?').get(handle));
+    if (base.length >= 3 && !['current', 'my'].includes(base)) {
+      if (!taken(base)) return base;
+      for (let suffix = 2; suffix < 50; suffix++)
+        if (!taken(base + '-' + suffix)) return base + '-' + suffix;
+    }
+    return 'builder-' + digest(user.id).slice(0, 16);
+  }
+
+  /** Start of an "all time" range: account creation or the earliest synced activity. */
+  historyStart(owner: string) {
+    const row = this.database
+      .prepare(
+        'SELECT MIN(s.start) AS first FROM time_slices s JOIN projects p ON p.id = s.project_id WHERE p.scope_id = ?',
+      )
+      .get(owner) as { first: number | null };
+    const created = Date.parse(this.profile(owner).createdAt);
+    return row.first === null ? created : Math.min(created, row.first);
+  }
+
+  profileBySlackId(slackId: string) {
+    const row = this.database
+      .prepare("SELECT payload FROM profiles WHERE json_extract(payload, '$.slackId') = ?")
+      .get(slackId) as { payload: string } | undefined;
+    return row ? (JSON.parse(row.payload) as Profile) : undefined;
   }
 
   profile(id: string) {
@@ -76,6 +162,14 @@ export class PlatformStore {
       { payload: string } | undefined;
     if (!row) throw new StoreError('Account not found.', 404);
     return JSON.parse(row.payload) as Profile;
+  }
+
+  /** Looks up any profile by handle, including private ones. Callers must enforce visibility. */
+  findHandle(handle: string) {
+    const row = this.database
+      .prepare('SELECT payload FROM profiles WHERE handle = ?')
+      .get(handle.toLowerCase()) as { payload: string } | undefined;
+    return row ? (JSON.parse(row.payload) as Profile) : undefined;
   }
 
   profileByHandle(handle: string) {

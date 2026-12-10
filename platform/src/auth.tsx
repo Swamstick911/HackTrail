@@ -6,6 +6,8 @@ export interface PlatformMeta {
   emailEnabled: boolean;
   registrationOpen: boolean;
   extensionAvailable: boolean;
+  hackClubEnabled?: boolean;
+  passwordSignIn?: boolean;
 }
 export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
   const token = new URLSearchParams(location.search).get('token');
@@ -42,9 +44,7 @@ export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
       const input = {
         email: data.get('email'),
         password: data.get('password'),
-        callbackURL:
-          location.origin +
-          (location.pathname === '/connect' ? location.pathname + location.search : '/'),
+        callbackURL: returnTo,
         ...(mode === 'signup' ? { name: data.get('name'), username: data.get('username') } : {}),
       };
       await api('/auth/' + (mode === 'signup' ? 'sign-up' : 'sign-in') + '/email', input);
@@ -55,6 +55,22 @@ export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
       onSignedIn();
     });
   }
+  const returnTo =
+    location.origin +
+    (location.pathname === '/connect' ? location.pathname + location.search : '/');
+  async function hackClub() {
+    await action.run(async () => {
+      const result = await api<{ url?: string }>('/auth/sign-in/social', {
+        provider: 'hackclub',
+        callbackURL: returnTo,
+        errorCallbackURL: location.origin + '/?signin=failed',
+      });
+      if (!result.url) throw new Error('Hack Club sign-in is unavailable right now.');
+      location.assign(result.url);
+    });
+  }
+  const passwords = meta.data?.passwordSignIn !== false;
+  const oauthFailed = new URLSearchParams(location.search).get('signin') === 'failed';
   function switchMode(next: typeof mode) {
     setMode(next);
     setSent(false);
@@ -125,6 +141,30 @@ export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
                 : 'Use the email address connected to your account.'}
           </p>
           {action.error && <Notice error>{action.error}</Notice>}
+          {oauthFailed && !action.error && (
+            <Notice error>Hack Club sign-in did not finish. Try again.</Notice>
+          )}
+          {meta.data?.hackClubEnabled && (mode === 'signin' || mode === 'signup') && (
+            <>
+              <button
+                className="hackclub-button full-width"
+                disabled={action.busy}
+                onClick={() => void hackClub()}
+              >
+                <svg viewBox="0 0 256 256" width="20" height="20" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M128 0C30 0 0 30 0 128s30 128 128 128 128-30 128-128S226 0 128 0Zm44 190h-26v-50h-36v50H84V66h26v50h36V66h26v124Z"
+                  />
+                </svg>
+                Continue with Hack Club
+              </button>
+              <p className="small muted hackclub-note">
+                Recommended. Your verified Slack ID lets YSWS programs find your hours.
+              </p>
+              {passwords && <div className="auth-divider">or use email</div>}
+            </>
+          )}
           {sent && (
             <Notice>
               {mode === 'signup'
@@ -134,83 +174,88 @@ export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
                   : 'Password updated. You can now sign in.'}
             </Notice>
           )}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit(event.currentTarget);
-            }}
-          >
-            {mode === 'signup' && (
-              <>
+          {(passwords || mode === 'reset' || mode === 'forgot') && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submit(event.currentTarget);
+              }}
+            >
+              {mode === 'signup' && (
+                <>
+                  <label>
+                    Your name
+                    <input name="name" autoComplete="name" maxLength={80} required />
+                  </label>
+                  <label>
+                    Username
+                    <input
+                      name="username"
+                      aria-label="Username"
+                      aria-describedby="username-help"
+                      autoComplete="username"
+                      pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{2,31}"
+                      minLength={3}
+                      maxLength={32}
+                      required
+                    />
+                    <span className="field-help" id="username-help">
+                      Letters, numbers, underscores, and hyphens.
+                    </span>
+                  </label>
+                </>
+              )}
+              {mode !== 'reset' && (
                 <label>
-                  Your name
-                  <input name="name" autoComplete="name" maxLength={80} required />
+                  Email
+                  <input type="email" name="email" autoComplete="email" maxLength={254} required />
                 </label>
+              )}
+              {mode !== 'forgot' && (
                 <label>
-                  Username
+                  Password
                   <input
-                    name="username"
-                    aria-label="Username"
-                    aria-describedby="username-help"
-                    autoComplete="username"
-                    pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{2,31}"
-                    minLength={3}
-                    maxLength={32}
+                    type="password"
+                    name="password"
+                    aria-label="Password"
+                    aria-describedby={mode === 'signin' ? undefined : 'password-help'}
+                    autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                    minLength={mode === 'signin' ? 1 : 12}
+                    maxLength={128}
                     required
                   />
-                  <span className="field-help" id="username-help">
-                    Letters, numbers, underscores, and hyphens.
-                  </span>
+                  {mode !== 'signin' && (
+                    <span className="field-help" id="password-help">
+                      At least 12 characters.
+                    </span>
+                  )}
                 </label>
-              </>
-            )}
-            {mode !== 'reset' && (
-              <label>
-                Email
-                <input type="email" name="email" autoComplete="email" maxLength={254} required />
-              </label>
-            )}
-            {mode !== 'forgot' && (
-              <label>
-                Password
-                <input
-                  type="password"
-                  name="password"
-                  aria-label="Password"
-                  aria-describedby={mode === 'signin' ? undefined : 'password-help'}
-                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                  minLength={mode === 'signin' ? 1 : 12}
-                  maxLength={128}
-                  required
-                />
-                {mode !== 'signin' && (
-                  <span className="field-help" id="password-help">
-                    At least 12 characters.
-                  </span>
-                )}
-              </label>
-            )}
-            {mode === 'signup' && (
-              <p className="small muted">
-                Your name and username start public. Synced projects start private. You can change
-                profile visibility in Settings.
-              </p>
-            )}
-            <button
-              className="primary full-width"
-              disabled={action.busy || (mode === 'signup' && meta.data?.registrationOpen === false)}
-            >
-              {action.busy
-                ? 'Please wait...'
-                : {
-                    signin: 'Sign in',
-                    signup: 'Create account',
-                    forgot: 'Send reset link',
-                    reset: 'Update password',
-                  }[mode]}
-            </button>
-          </form>
-          {mode === 'signin' ? (
+              )}
+              {mode === 'signup' && (
+                <p className="small muted">
+                  Your name and username start public. Synced projects start private. You can change
+                  profile visibility in Settings.
+                </p>
+              )}
+              <button
+                className="primary full-width"
+                disabled={
+                  action.busy || (mode === 'signup' && meta.data?.registrationOpen === false)
+                }
+              >
+                {action.busy
+                  ? 'Please wait...'
+                  : {
+                      signin: 'Sign in',
+                      signup: 'Create account',
+                      forgot: 'Send reset link',
+                      reset: 'Update password',
+                    }[mode]}
+              </button>
+            </form>
+          )}
+          {!passwords && !meta.data?.hackClubEnabled ? null : !passwords ? null : mode ===
+            'signin' ? (
             <div className="auth-links">
               {meta.data?.registrationOpen !== false && (
                 <button className="text-button" onClick={() => switchMode('signup')}>

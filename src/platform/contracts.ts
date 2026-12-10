@@ -49,6 +49,10 @@ export interface Profile extends ProfileSettings {
   id: string;
   handle: string;
   createdAt: string;
+  /** Slack ID verified by Hack Club Auth. Never accepted from user input. */
+  slackId?: string;
+  /** Hack Club Auth identity verification status, as reported by the provider. */
+  hackClubVerification?: string;
 }
 export const syncSchema = z
   .object({

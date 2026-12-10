@@ -243,3 +243,137 @@ export function ProjectRows({
     </div>
   );
 }
+
+export function CopyField({
+  label,
+  value,
+  multiline = false,
+}: {
+  label: string;
+  value: string;
+  multiline?: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="copy-field">
+      <span className="small muted">{label}</span>
+      <div>
+        {multiline ? (
+          <textarea
+            readOnly
+            value={value}
+            rows={Math.min(10, value.split('\n').length + 1)}
+            aria-label={label}
+          />
+        ) : (
+          <input
+            readOnly
+            value={value}
+            aria-label={label}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            void navigator.clipboard?.writeText(value).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1600);
+            });
+          }}
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export interface StreakInfo {
+  current: number;
+  longest: number;
+  thresholdMs: number;
+  todayCounts: boolean;
+}
+export function StreakCard({ streak, compact = false }: { streak: StreakInfo; compact?: boolean }) {
+  const minutes = Math.round(streak.thresholdMs / 60_000);
+  return (
+    <section className={'panel streak-card' + (streak.current ? ' on-fire' : '')}>
+      <div className="streak-flame" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="28" height="28">
+          <path
+            fill="currentColor"
+            d="M12 2c.6 3.2-1 5-2.6 6.7C7.8 10.4 6 12.2 6 15a6 6 0 0 0 12 0c0-2.6-1.3-4.4-2.6-5.7-.3 1.6-1.1 2.7-2.4 3.2.6-3.7-.2-7.4-1-10.5Z"
+          />
+        </svg>
+      </div>
+      <div>
+        <strong className="streak-number">
+          {streak.current} day{streak.current === 1 ? '' : 's'}
+        </strong>
+        <span className="small muted block">
+          {streak.current
+            ? streak.todayCounts
+              ? 'Streak alive. Today already counts.'
+              : `Code ${minutes} minutes today to keep it going.`
+            : `Code ${minutes} minutes a day to start a streak.`}
+        </span>
+        {!compact && <span className="small muted block">Longest: {streak.longest} days</span>}
+      </div>
+    </section>
+  );
+}
+
+export function Heatmap({ days }: { days: { date: string; totalMs: number }[] }) {
+  if (!days.length) return null;
+  const first = new Date(days[0]!.date + 'T12:00:00Z').getUTCDay();
+  const padded: ({ date: string; totalMs: number } | null)[] = [
+    ...Array.from({ length: first }, () => null),
+    ...days,
+  ];
+  const level = (ms: number) =>
+    ms <= 0 ? 0 : ms < 15 * 60_000 ? 1 : ms < 60 * 60_000 ? 2 : ms < 3 * 3_600_000 ? 3 : 4;
+  const total = days.reduce((sum, day) => sum + day.totalMs, 0);
+  const active = days.filter((day) => day.totalMs > 0).length;
+  return (
+    <div className="heatmap-wrap">
+      <div
+        className="heatmap"
+        role="img"
+        aria-label={`${active} active days, ${durationLabel(total)} in the last ${days.length} days`}
+      >
+        {padded.map((day, index) =>
+          day ? (
+            <span
+              key={day.date}
+              className={'heat heat-' + level(day.totalMs)}
+              title={
+                new Date(day.date + 'T12:00:00Z').toLocaleDateString(undefined, {
+                  month: 'short',
+                  day: 'numeric',
+                  timeZone: 'UTC',
+                }) +
+                ' · ' +
+                durationLabel(day.totalMs)
+              }
+            />
+          ) : (
+            <span key={'pad' + index} className="heat heat-pad" />
+          ),
+        )}
+      </div>
+      <div className="heatmap-legend small muted">
+        <span>
+          {active} active day{active === 1 ? '' : 's'} · {durationLabel(total)}
+        </span>
+        <span className="heatmap-scale" aria-hidden="true">
+          Less <i className="heat heat-0" />
+          <i className="heat heat-1" />
+          <i className="heat heat-2" />
+          <i className="heat heat-3" />
+          <i className="heat heat-4" /> More
+        </span>
+      </div>
+    </div>
+  );
+}

@@ -36,8 +36,8 @@ export function Connections() {
           <span className="eyebrow">Start here</span>
           <h2>VS Code</h2>
           <p className="muted">
-            Automatic idle detection, an offline queue, and optional Git, Claude Code, and Codex
-            activity.
+            Automatic idle detection, an offline queue, and optional Git, Claude Code, Codex, and
+            Gemini CLI activity.
           </p>
           <ol className="plain-list numbered">
             <li>

@@ -10,7 +10,7 @@ test('activity can be explored by keyboard and touch across periods and screen s
 }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
+  await page.goto('/signin');
   await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({

@@ -61,7 +61,35 @@ This implements heartbeat ingestion, not the entire WakaTime or Hackatime API. E
 
 ## Accounts and disclosure
 
-Profiles start public, with an opt-out in Settings. Synced projects start private, and public totals include only published projects. Community-board participation requires a separate opt-in and a public profile. Community rankings use seven UTC calendar days; personal statistics use the account time zone.
+Profiles start public, with an opt-out in Settings. Synced projects start private, and public totals include only published projects. Community-board participation requires a separate opt-in and a public profile. The board ranks today, the last 7, or the last 30 UTC calendar days; personal statistics use the account time zone.
+
+A streak counts consecutive days with at least 15 minutes of editor activity, the same threshold Hackatime uses. An unfinished today does not break it. Profiles show the current streak and a 26-week heatmap built from the same counted time.
+
+## Hack Club Auth
+
+Set `HACKCLUB_CLIENT_ID` and `HACKCLUB_CLIENT_SECRET` to enable **Continue with Hack Club**. Create the client at [auth.hackclub.com/developer/apps](https://auth.hackclub.com/developer/apps) with the redirect URI `HACKTRAIL_ORIGIN/api/auth/callback/hackclub`. HackTrail requests `openid profile email name slack_id verification_status`, the scopes Hack Club Auth offers community apps, and uses PKCE with a nonce. New apps start as `community_untrusted`, which shows a warning on the consent screen until Hack Club promotes the app.
+
+The verified Slack ID is stored on the profile and never accepted from user input. If a different account later proves the same Slack ID, the ID moves to that account. Existing password accounts can link Hack Club from Settings. Public profiles show that an account is Hack Club verified without exposing the ID.
+
+In production, Hack Club Auth can replace account email. Without SMTP, email and password sign-in is disabled because passwords could not be verified or recovered.
+
+## Program API
+
+YSWS programs that read Hackatime can switch by changing the base URL to `HACKTRAIL_ORIGIN/api/v1`:
+
+```http
+GET /api/v1/users/{handle | Slack ID | current}/stats?start_date=2026-12-01&end_date=2026-12-08&filter_by_project=my-game
+```
+
+The response follows Hackatime's `data` shape (`total_seconds`, `human_readable_total`, `projects`, `languages`, `daily_average`) plus `trust_factor`. Dates in `YYYY-MM-DD` use the builder's time zone and `end_date` is inclusive; ISO 8601 timestamps are also accepted. `total_seconds=true` returns only the total. Without dates, the range starts at the earliest synced activity.
+
+- `total_seconds` is estimated editor activity only. Agent runtime, overlap, and incomplete runs are reported separately under `hacktrail` and are never added.
+- Anonymous reads see public projects of public profiles. A `read:stats` key reads every project of its own account, and `current` requires one.
+- `trust_factor` is always `blue` (not yet scored). HackTrail does not score trust.
+
+`/u/{handle}/badge.svg?range=all|month|week|today&project=NAME` renders a README badge from public projects. `/.well-known/trackertracker.json` publishes aggregate totals for [TrackerTracker](https://trackertracker.getclack.club) without names.
+
+Shared reports include an **Override Hours Spent** value and a **Justification** text for program forms. The suggested hours are editor activity only, and the justification describes agent runtime without adding it.
 
 Device keys can send activity. Statistics keys can read project metadata and aggregate statistics. Both are stored as hashes, displayed once, scoped, and revocable. Account settings, raw evidence, exports, notes, and reports require a browser session.
 
@@ -77,10 +105,12 @@ Copy `.env.example` to `.env` and configure it for the host. `npm run start:plat
 
 | Variable                      | Purpose                                                                         |
 | ----------------------------- | ------------------------------------------------------------------------------- |
-| `NODE_ENV=production`         | Enforce HTTPS, persistent secret, and account mail configuration                |
+| `NODE_ENV=production`         | Enforce HTTPS, persistent secret, and Hack Club Auth or account mail            |
 | `HACKTRAIL_ORIGIN`            | Exact external HTTPS origin, without a trailing slash                           |
 | `HACKTRAIL_AUTH_SECRET`       | Random persistent secret of at least 32 characters                              |
 | `HACKTRAIL_SMTP_URL`          | SMTP transport URL for verification and recovery                                |
+| `HACKCLUB_CLIENT_ID`          | Hack Club Auth client; with the secret, enables Hack Club sign-in               |
+| `HACKCLUB_CLIENT_SECRET`      | Hack Club Auth client secret                                                    |
 | `HACKTRAIL_MAIL_FROM`         | Sender accepted by your mail provider                                           |
 | `HACKTRAIL_PLATFORM_DATA_DIR` | Persistent private directory, default `.hacktrail-platform`                     |
 | `HACKTRAIL_PLATFORM_HOST`     | Default `127.0.0.1`; use `0.0.0.0` only when the network boundary is configured |

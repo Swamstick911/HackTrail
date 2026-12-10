@@ -44,8 +44,18 @@ const smtpUrl = process.env.HACKTRAIL_SMTP_URL;
 const mailFrom = process.env.HACKTRAIL_MAIL_FROM;
 if (Boolean(smtpUrl) !== Boolean(mailFrom))
   throw new Error('Set both HACKTRAIL_SMTP_URL and HACKTRAIL_MAIL_FROM.');
-if (production && !smtpUrl)
-  throw new Error('Configure account verification and recovery email before production use.');
+const hackClubId = process.env.HACKCLUB_CLIENT_ID;
+const hackClubSecret = process.env.HACKCLUB_CLIENT_SECRET;
+if (Boolean(hackClubId) !== Boolean(hackClubSecret))
+  throw new Error('Set both HACKCLUB_CLIENT_ID and HACKCLUB_CLIENT_SECRET.');
+const hackClub =
+  hackClubId && hackClubSecret ? { clientId: hackClubId, clientSecret: hackClubSecret } : undefined;
+if (production && !smtpUrl && !hackClub)
+  throw new Error(
+    'Configure Hack Club Auth or account email (verification and recovery) before production use.',
+  );
+// Without email, passwords cannot be verified or recovered, so production relies on Hack Club Auth.
+const passwordSignIn = !production || Boolean(smtpUrl);
 const store = new PlatformStore(resolve(directory, 'activity.sqlite'));
 const authentication = await createAuthentication({
   databasePath: resolve(directory, 'auth.sqlite'),
@@ -53,6 +63,8 @@ const authentication = await createAuthentication({
   secret,
   smtpUrl,
   mailFrom,
+  hackClub,
+  passwordSignIn,
   registrationOpen: process.env.HACKTRAIL_REGISTRATION_OPEN !== 'false',
   onDeleteAccount: (id) => store.deleteAccount(id),
 });
@@ -62,6 +74,8 @@ const app = createPlatform({
   authentication,
   origin,
   emailEnabled: Boolean(smtpUrl),
+  hackClubEnabled: Boolean(hackClub),
+  passwordSignIn,
   trustedProxies: process.env.HACKTRAIL_TRUST_PROXY?.split(',')
     .map((address) => address.trim())
     .filter(Boolean),

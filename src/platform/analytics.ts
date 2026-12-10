@@ -4,13 +4,20 @@ import type { TimeSlice } from '../shared/tracking.js';
 import { reviewActivity, maxAgentRunMs } from '../shared/review.js';
 
 const dayMs = 86_400_000;
+const formatters = new Map<string, Intl.DateTimeFormat>();
 export function calendarDate(time: number, timezone: string) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(time);
+  let formatter = formatters.get(timezone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    if (formatters.size > 500) formatters.clear();
+    formatters.set(timezone, formatter);
+  }
+  const parts = formatter.formatToParts(time);
   const value = (type: string) => parts.find((part) => part.type === type)!.value;
   return value('year') + '-' + value('month') + '-' + value('day');
 }

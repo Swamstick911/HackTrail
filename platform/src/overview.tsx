@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import type { Profile } from '../../src/platform/contracts.js';
 import type { Dashboard } from '../../src/platform/analytics.js';
+import type { Insights } from '../../src/platform/insights.js';
 import { api, useAction, useResource } from './api.js';
 import {
   Breakdown,
+  Heatmap,
   Icon,
   Loading,
   Notice,
   PageHeader,
   ProjectRows,
   Stats,
+  StreakCard,
   WeekChart,
   durationLabel,
 } from './components.js';
@@ -23,6 +26,7 @@ export function Overview({
 }) {
   const [days, setDays] = useState(7);
   const resource = useResource<Dashboard>('/dashboard?days=' + days, 15_000);
+  const trends = useResource<Insights>('/insights', 60_000);
   const action = useAction();
   const stats = resource.data;
   return (
@@ -118,6 +122,30 @@ export function Overview({
             </section>
           ) : null}
           <Stats stats={stats} />
+          {trends.data && (
+            <div className="insight-row">
+              <StreakCard streak={trends.data.streak} />
+              <section className="panel">
+                <div className="section-heading">
+                  <div>
+                    <h2>Last 26 weeks</h2>
+                    <p className="small muted">
+                      {trends.data.bestDay
+                        ? 'Best day: ' +
+                          durationLabel(trends.data.bestDay.totalMs) +
+                          ' on ' +
+                          new Date(trends.data.bestDay.date + 'T12:00:00Z').toLocaleDateString(
+                            undefined,
+                            { month: 'short', day: 'numeric', timeZone: 'UTC' },
+                          )
+                        : 'Your first active day will light up here.'}
+                    </p>
+                  </div>
+                </div>
+                <Heatmap days={trends.data.heatmap} />
+              </section>
+            </div>
+          )}
           <div className="rhythm-layout">
             <section className="panel rhythm-panel">
               <div className="section-heading">

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Profile } from '../../src/platform/contracts.js';
 import { api, useAction, useResource } from './api.js';
-import { Icon, Notice, PageHeader } from './components.js';
+import { CopyField, Icon, Notice, PageHeader } from './components.js';
 import type { PlatformMeta } from './auth.js';
 
 export function Settings({
@@ -115,6 +115,50 @@ export function Settings({
             Save preferences
           </button>
         </form>
+      </section>
+      <section className="panel">
+        <h2>Hack Club and YSWS programs</h2>
+        {profile.slackId ? (
+          <p className="small">
+            <span className="verified-mark">Hack Club</span> Linked to Slack ID{' '}
+            <code>{profile.slackId}</code>
+            {profile.hackClubVerification ? ' · identity ' + profile.hackClubVerification : ''}.
+            Programs can look up your public hours by this ID.
+          </p>
+        ) : meta.data?.hackClubEnabled ? (
+          <>
+            <p className="small muted">
+              Link your Hack Club account so YSWS programs can find your hours by Slack ID.
+            </p>
+            <button
+              className="hackclub-button"
+              disabled={action.busy}
+              onClick={() =>
+                void action.run(async () => {
+                  const result = await api<{ url?: string }>('/auth/link-social', {
+                    provider: 'hackclub',
+                    callbackURL: location.origin + '/settings',
+                  });
+                  if (result.url) location.assign(result.url);
+                })
+              }
+            >
+              Link Hack Club account
+            </button>
+          </>
+        ) : (
+          <p className="small muted">Hack Club sign-in is not configured on this server.</p>
+        )}
+        <p className="small muted" style={{ marginTop: '1rem' }}>
+          HackTrail answers the same stats request as Hackatime. A program can switch by changing
+          its base URL; it sees public projects, editor time in <code>total_seconds</code>, and
+          agent time separately under <code>hacktrail</code>.
+        </p>
+        <CopyField label="Hackatime-compatible API base URL" value={location.origin + '/api/v1'} />
+        <CopyField
+          label="Your stats (public projects)"
+          value={location.origin + '/api/v1/users/' + profile.handle + '/stats'}
+        />
       </section>
       <section className="panel">
         <h2>Password and account access</h2>

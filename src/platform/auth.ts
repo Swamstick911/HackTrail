@@ -1,5 +1,5 @@
 import { betterAuth } from 'better-auth';
-import { username } from 'better-auth/plugins';
+import { genericOAuth, username } from 'better-auth/plugins';
 import { getMigrations } from 'better-auth/db/migration';
 import { DatabaseSync } from 'node:sqlite';
 import nodemailer from 'nodemailer';
@@ -11,6 +11,10 @@ export interface AuthOptions {
   smtpUrl?: string;
   mailFrom?: string;
   registrationOpen?: boolean;
+  /** Email and password sign-in. Defaults to on; production may rely on Hack Club Auth only. */
+  passwordSignIn?: boolean;
+  /** Hack Club Auth (OpenID Connect) client registered at https://auth.hackclub.com/developer/apps. */
+  hackClub?: { clientId: string; clientSecret: string };
   onDeleteAccount: (id: string) => void;
 }
 
@@ -34,7 +38,7 @@ export async function createAuthentication(options: AuthOptions) {
     secret: options.secret,
     trustedOrigins: [options.origin],
     emailAndPassword: {
-      enabled: true,
+      enabled: options.passwordSignIn !== false,
       requireEmailVerification: Boolean(mail),
       disableSignUp: options.registrationOpen === false,
       minPasswordLength: 12,
@@ -55,6 +59,10 @@ export async function createAuthentication(options: AuthOptions) {
       : undefined,
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24 },
     user: {
+      additionalFields: {
+        slackId: { type: 'string', required: false, input: false },
+        hackClubVerification: { type: 'string', required: false, input: false },
+      },
       deleteUser: { enabled: true, beforeDelete: async (user) => options.onDeleteAccount(user.id) },
     },
     rateLimit: {
@@ -73,7 +81,48 @@ export async function createAuthentication(options: AuthOptions) {
       useSecureCookies: options.origin.startsWith('https:'),
       ipAddress: { ipAddressHeaders: ['x-hacktrail-client-ip'] },
     },
+    account: {
+      accountLinking: {
+        enabled: true,
+        // Hack Club Auth only releases verified email addresses, so an existing password
+        // account with the same address can be linked on first Hack Club sign-in.
+        trustedProviders: options.hackClub ? ['hackclub'] : [],
+      },
+    },
     plugins: [
+      ...(options.hackClub
+        ? [
+            genericOAuth({
+              config: [
+                {
+                  providerId: 'hackclub',
+                  name: 'Hack Club',
+                  discoveryUrl: 'https://auth.hackclub.com/.well-known/openid-configuration',
+                  clientId: options.hackClub.clientId,
+                  clientSecret: options.hackClub.clientSecret,
+                  scopes: ['openid', 'profile', 'email', 'name', 'slack_id', 'verification_status'],
+                  pkce: true,
+                  overrideUserInfo: true,
+                  disableSignUp: options.registrationOpen === false,
+                  mapProfileToUser: (profile) => ({
+                    name:
+                      (typeof profile.name === 'string' && profile.name) ||
+                      [profile.given_name, profile.family_name].filter(Boolean).join(' ') ||
+                      (typeof profile.nickname === 'string' ? profile.nickname : '') ||
+                      'Hack Clubber',
+                    ...(typeof profile.slack_id === 'string' &&
+                    /^U[A-Z0-9]{6,15}$/.test(profile.slack_id)
+                      ? { slackId: profile.slack_id }
+                      : {}),
+                    ...(typeof profile.verification_status === 'string'
+                      ? { hackClubVerification: profile.verification_status.slice(0, 40) }
+                      : {}),
+                  }),
+                },
+              ],
+            }),
+          ]
+        : []),
       username({
         minUsernameLength: 3,
         maxUsernameLength: 32,

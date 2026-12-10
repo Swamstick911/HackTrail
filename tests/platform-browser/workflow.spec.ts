@@ -4,7 +4,7 @@ import { LocalClient } from '../../src/shared/local-client.js';
 import { syncBatch, type SyncConnection } from '../../extensions/vscode/src/platform-client.js';
 const password = 'a unique browser test password';
 async function signup(page: Page, name: string) {
-  await page.goto('/');
+  await page.goto('/signin');
   await page.getByRole('button', { name: 'New here? Create an account' }).click();
   await page.getByLabel('Your name').fill(name);
   await page.getByLabel('Username', { exact: true }).fill(name.toLowerCase());
@@ -185,7 +185,7 @@ test('settings, API keys, private profiles, account pause, and account deletion 
   await page.getByLabel('Type morgan to confirm').fill('morgan');
   await page.getByLabel('Confirm with your password').fill(password);
   await page.getByRole('button', { name: 'Permanently delete my account' }).click();
-  await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('counted');
   expect(
     (
       await page.request.get('/api/dashboard', { headers: { Authorization: 'Bearer ' + token } })
@@ -197,6 +197,11 @@ test('mobile authentication and empty states stay usable without horizontal scro
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('counted');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+  await expect(page).toHaveURL(/\/signin$/);
   await signup(page, 'Sam');
   await expect(page.getByRole('button', { name: 'Connect your editor' })).toBeVisible();
   await page.screenshot({

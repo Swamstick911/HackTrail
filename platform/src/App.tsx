@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { Profile } from '../../src/platform/contracts.js';
 import { ApiError, api, useAction, useResource } from './api.js';
-import { Auth } from './auth.js';
+import { Auth, type PlatformMeta } from './auth.js';
+import { Landing } from './landing.js';
 import { Icon, Loading, Notice } from './components.js';
 import { Overview } from './overview.js';
 import { ProjectPage, Projects } from './projects.js';
@@ -48,11 +49,18 @@ export function App() {
     path.startsWith('/u/') || path.startsWith('/reports/') || path === '/community';
   if (!publicView && (profile.loading || (!profile.data && !profile.error))) return <Loading />;
   if (!publicView && !profile.data) {
+    if (
+      profile.error instanceof ApiError &&
+      profile.error.status === 401 &&
+      path === '/' &&
+      !location.search.includes('signin=')
+    )
+      return <SignedOutHome onSignIn={() => navigate('/signin')} />;
     if (profile.error instanceof ApiError && profile.error.status === 401)
       return (
         <Auth
           onSignedIn={() => {
-            if (path === '/reset-password') navigate('/');
+            if (path === '/reset-password' || path === '/signin') navigate('/');
             profile.refresh();
           }}
         />
@@ -195,5 +203,19 @@ export function App() {
         </footer>
       </main>
     </div>
+  );
+}
+
+function SignedOutHome({ onSignIn }: { onSignIn: () => void }) {
+  const meta = useResource<PlatformMeta>('/meta');
+  useEffect(() => {
+    document.title = 'HackTrail | Honest hours for building with AI';
+  }, []);
+  return (
+    <Landing
+      hackClubEnabled={Boolean(meta.data?.hackClubEnabled)}
+      onGetStarted={onSignIn}
+      onSignIn={onSignIn}
+    />
   );
 }

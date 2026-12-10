@@ -16,10 +16,19 @@ import {
   syncSchema,
   rangeSchema,
 } from './contracts.js';
-import { dashboard, dateRange } from './analytics.js';
+import { calendarDate, dashboard, dateRange, dayStart } from './analytics.js';
 import { DeviceAuthorization } from './devices.js';
 import { WakaTimeReceiver } from './wakatime.js';
 import { createReport, previewReport, reportOptionsSchema, sharedReport } from './reports.js';
+import {
+  badgeSvg,
+  dailyTotals,
+  hackatimeStats,
+  insights,
+  rangeStats,
+  streaks,
+} from './insights.js';
+import { durationLabel, trackingPolicy } from '../shared/tracking.js';
 
 interface PlatformOptions {
   store: PlatformStore;
@@ -28,6 +37,8 @@ interface PlatformOptions {
   webRoot?: string;
   extensionPath?: string;
   emailEnabled?: boolean;
+  hackClubEnabled?: boolean;
+  passwordSignIn?: boolean;
   registrationOpen?: boolean;
   rateLimit?: number;
   trustedProxies?: string[];
@@ -70,7 +81,7 @@ export function createPlatform(options: PlatformOptions) {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('X-Frame-Options', 'DENY');
-    reply.header('Cache-Control', 'no-store');
+    if (!reply.getHeader('cache-control')) reply.header('Cache-Control', 'no-store');
     reply.header(
       'Content-Security-Policy',
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -139,6 +150,8 @@ export function createPlatform(options: PlatformOptions) {
   }));
   app.get('/api/meta', async () => ({
     emailEnabled: Boolean(options.emailEnabled),
+    hackClubEnabled: Boolean(options.hackClubEnabled),
+    passwordSignIn: options.passwordSignIn !== false,
     registrationOpen: options.registrationOpen !== false,
     extensionAvailable: Boolean(options.extensionPath && existsSync(options.extensionPath)),
   }));
@@ -383,10 +396,12 @@ export function createPlatform(options: PlatformOptions) {
       id: _id,
       dailyGoalMinutes: _goal,
       leaderboard: _leaderboard,
+      slackId: _slack,
       ...publicProfile
     } = profile;
     return {
-      profile: publicProfile,
+      profile: { ...publicProfile, hackClubVerified: Boolean(profile.slackId) },
+      insights: insights(store, profile.id, { publicOnly: true }),
       stats: {
         ...stats,
         paused: undefined,
@@ -396,12 +411,19 @@ export function createPlatform(options: PlatformOptions) {
       },
     };
   });
-  app.get('/api/public/community', async () => {
-    const range = dateRange(7, 'UTC');
+  const boardCache = new Map<string, { at: number; body: unknown }>();
+  app.get('/api/public/community', async (request) => {
+    const { period } = z
+      .object({ period: z.enum(['today', 'week', 'month']).default('week') })
+      .strict()
+      .parse(request.query);
+    const cached = boardCache.get(period);
+    if (cached && Date.now() - cached.at < 60_000) return cached.body;
+    const range = dateRange(period === 'today' ? 1 : period === 'week' ? 7 : 30, 'UTC');
     const rows = store.database
       .prepare(
         `
-      SELECT f.payload, COUNT(DISTINCT p.id) AS projects,
+      SELECT f.id, f.payload, COUNT(DISTINCT p.id) AS projects,
         COALESCE(SUM(CASE WHEN s.id IS NULL THEN 0 ELSE MIN(s.end, ?) - MAX(s.start, ?) END), 0) AS total_ms
       FROM profiles f
       LEFT JOIN projects p ON p.scope_id = f.id AND p.id IN (SELECT project_id FROM project_details WHERE json_extract(payload, '$.visibility') = 'public')
@@ -411,11 +433,12 @@ export function createPlatform(options: PlatformOptions) {
     `,
       )
       .all(range.to, range.from, range.to, range.from) as {
+      id: string;
       payload: string;
       projects: number;
       total_ms: number;
     }[];
-    return rows.map((row) => {
+    const body = rows.map((row) => {
       const profile = JSON.parse(row.payload) as ReturnType<PlatformStore['profile']>;
       return {
         handle: profile.handle,
@@ -423,9 +446,148 @@ export function createPlatform(options: PlatformOptions) {
         bio: profile.bio,
         totalMs: row.total_ms,
         projects: row.projects,
+        hackClubVerified: Boolean(profile.slackId),
+        streak:
+          row.total_ms > 0
+            ? streaks(dailyTotals(store, row.id, 120, { publicOnly: true })).current
+            : 0,
       };
     });
+    boardCache.set(period, { at: Date.now(), body });
+    return body;
   });
+  app.get('/api/insights', async (request) =>
+    insights(store, await account(request, 'read:stats')),
+  );
+
+  /** Resolves a handle, a verified Slack ID, or `current` for a Hackatime-shaped read. */
+  async function statsSubject(request: FastifyRequest, user: string) {
+    const bearer = request.headers.authorization?.startsWith('Bearer ')
+      ? request.headers.authorization.slice(7)
+      : '';
+    const keyOwner = bearer ? store.key(bearer, 'read:stats') : undefined;
+    if (user === 'current' || user === 'my') {
+      if (!keyOwner) throw new StoreError('A read:stats API key is required.', 401);
+      return { owner: keyOwner, publicOnly: false };
+    }
+    const profile = /^U[A-Z0-9]{6,15}$/.test(user)
+      ? store.profileBySlackId(user)
+      : store.findHandle(user);
+    if (profile && keyOwner === profile.id) return { owner: profile.id, publicOnly: false };
+    if (!profile || !profile.isPublic) throw new StoreError('User not found.', 404);
+    return { owner: profile.id, publicOnly: true };
+  }
+  const statsQuery = z
+    .object({
+      start_date: z.string().max(40).optional(),
+      end_date: z.string().max(40).optional(),
+      start: z.string().max(40).optional(),
+      end: z.string().max(40).optional(),
+      filter_by_project: z.string().max(2000).optional(),
+      features: z.string().max(200).optional(),
+      limit: z.string().max(10).optional(),
+      total_seconds: z.string().max(10).optional(),
+    })
+    .loose();
+  function parseBoundary(value: string | undefined, timezone: string, endOfDay: boolean) {
+    if (!value) return undefined;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      if (!endOfDay) return dayStart(value, timezone);
+      const next = new Date(Date.parse(value + 'T12:00:00Z') + 86_400_000).toISOString();
+      return dayStart(next.slice(0, 10), timezone);
+    }
+    const time = Date.parse(value);
+    if (Number.isNaN(time)) throw new StoreError('Use YYYY-MM-DD or an ISO 8601 date.', 400);
+    return time;
+  }
+  // Hackatime-compatible read endpoint so YSWS programs can switch by changing a base URL.
+  app.get<{ Params: { user: string } }>('/api/v1/users/:user/stats', async (request) => {
+    const subject = await statsSubject(request, request.params.user);
+    const query = statsQuery.parse(request.query);
+    const timezone = store.profile(subject.owner).timezone;
+    const now = Date.now();
+    const from =
+      parseBoundary(query.start_date ?? query.start, timezone, false) ??
+      store.historyStart(subject.owner);
+    const to = Math.min(now, parseBoundary(query.end_date ?? query.end, timezone, true) ?? now);
+    if (!(to > from)) throw new StoreError('The end date must be after the start date.', 400);
+    const projects = query.filter_by_project
+      ?.split(',')
+      .map((name) => name.trim())
+      .filter(Boolean)
+      .slice(0, 50);
+    const result = hackatimeStats(store, subject.owner, from, to, {
+      publicOnly: subject.publicOnly,
+      projects,
+      policyVersion: trackingPolicy.version,
+    });
+    if (query.total_seconds === 'true')
+      return { total_seconds: result.data.total_seconds, hacktrail: result.hacktrail };
+    return result;
+  });
+
+  // README badge: public profiles and public projects only.
+  app.get<{ Params: { handle: string } }>('/u/:handle/badge.svg', async (request, reply) => {
+    const query = z
+      .object({
+        range: z.enum(['all', 'month', 'week', 'today']).default('all'),
+        project: z.string().max(80).optional(),
+        label: z.string().max(30).optional(),
+      })
+      .strict()
+      .parse(request.query);
+    reply.header('Content-Type', 'image/svg+xml; charset=utf-8');
+    reply.header('Cache-Control', 'public, max-age=300');
+    const profile = store.findHandle(request.params.handle);
+    if (!profile || !profile.isPublic) return badgeSvg('HackTrail', 'not found', '#7a7f93');
+    const now = Date.now();
+    const from =
+      query.range === 'all'
+        ? store.historyStart(profile.id)
+        : query.range === 'today'
+          ? dayStart(calendarDate(now, profile.timezone), profile.timezone)
+          : now - (query.range === 'week' ? 7 : 30) * 86_400_000;
+    const stats = rangeStats(store, profile.id, from, now, {
+      publicOnly: true,
+      projects: query.project ? [query.project] : undefined,
+    });
+    const label = query.label?.trim() || (query.project ? query.project : 'HackTrail');
+    const suffix =
+      query.range === 'all' ? '' : query.range === 'today' ? ' today' : ' this ' + query.range;
+    return badgeSvg(label, durationLabel(stats.editorMs) + suffix);
+  });
+
+  // Public, totals-only feed read by https://trackertracker.getclack.club every 10 minutes.
+  let trackerCache: { at: number; body: unknown } | undefined;
+  app.get('/.well-known/trackertracker.json', async (_request, reply) => {
+    reply.header('Cache-Control', 'public, max-age=300');
+    reply.header('Access-Control-Allow-Origin', '*');
+    const now = Date.now();
+    if (trackerCache && now - trackerCache.at < 300_000) return trackerCache.body;
+    const total = store.database
+      .prepare(
+        'SELECT COALESCE(SUM(end - start), 0) AS ms, COUNT(DISTINCT p.scope_id) AS users FROM time_slices s JOIN projects p ON p.id = s.project_id',
+      )
+      .get() as { ms: number; users: number };
+    const week = store.database
+      .prepare(
+        'SELECT COALESCE(SUM(MIN(end, ?) - MAX(start, ?)), 0) AS ms FROM time_slices WHERE end > ? AND start < ?',
+      )
+      .get(now, now - 7 * 86_400_000, now - 7 * 86_400_000, now) as { ms: number };
+    const hours = (ms: number) => Math.round((ms / 3_600_000) * 10) / 10;
+    const body = {
+      version: 1,
+      hours_total: hours(total.ms),
+      hours_week: hours(week.ms),
+      users: total.users,
+      wp_approved: 0,
+      ysws_programs: [],
+      updated_at: new Date(now).toISOString(),
+    };
+    trackerCache = { at: now, body };
+    return body;
+  });
+
   app.get('/api/integrations/vscode', async (_request, reply) => {
     if (!options.extensionPath || !existsSync(options.extensionPath))
       throw new StoreError('The extension package is not available on this server.', 404);

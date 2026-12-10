@@ -1,22 +1,28 @@
 import type { Dashboard } from '../../src/platform/analytics.js';
+import { useState } from 'react';
 import type { Profile } from '../../src/platform/contracts.js';
+import type { Insights } from '../../src/platform/insights.js';
 import { useResource } from './api.js';
 import {
   Breakdown,
+  CopyField,
   Empty,
+  Heatmap,
   Loading,
   Notice,
   PageHeader,
   ProjectRows,
   Stats,
+  StreakCard,
   WeekChart,
   durationLabel,
 } from './components.js';
 
 export function PublicProfile({ handle }: { handle: string }) {
   const resource = useResource<{
-    profile: Pick<Profile, 'handle' | 'name' | 'bio' | 'timezone'>;
+    profile: Pick<Profile, 'handle' | 'name' | 'bio' | 'timezone'> & { hackClubVerified: boolean };
     stats: Dashboard;
+    insights: Insights;
   }>('/public/profiles/' + encodeURIComponent(handle));
   return (
     <>
@@ -25,7 +31,11 @@ export function PublicProfile({ handle }: { handle: string }) {
       {resource.data && (
         <>
           <PageHeader
-            eyebrow={'@' + resource.data.profile.handle}
+            eyebrow={
+              '@' +
+              resource.data.profile.handle +
+              (resource.data.profile.hackClubVerified ? ' · Hack Club verified' : '')
+            }
             title={resource.data.profile.name}
           >
             {resource.data.profile.bio || 'Making things, one session at a time.'}
@@ -34,6 +44,13 @@ export function PublicProfile({ handle }: { handle: string }) {
             Published projects · Last 7 days · {resource.data.profile.timezone}
           </p>
           <Stats stats={resource.data.stats} />
+          <div className="insight-row">
+            <StreakCard streak={resource.data.insights.streak} />
+            <section className="panel">
+              <h2>Last 26 weeks</h2>
+              <Heatmap days={resource.data.insights.heatmap} />
+            </section>
+          </div>
           <section className="panel">
             <h2>This week</h2>
             <WeekChart daily={resource.data.stats.daily} />
@@ -69,6 +86,7 @@ export function PublicProfile({ handle }: { handle: string }) {
               </Empty>
             )}
           </section>
+          <BadgeSnippet handle={resource.data.profile.handle} />
           <p className="footnote">
             Only deliberately published projects appear here. Activity totals do not verify
             authorship or represent approved program hours.
@@ -78,18 +96,81 @@ export function PublicProfile({ handle }: { handle: string }) {
     </>
   );
 }
+function BadgeSnippet({ handle }: { handle: string }) {
+  const [range, setRange] = useState<'all' | 'week'>('all');
+  const url =
+    location.origin +
+    '/u/' +
+    encodeURIComponent(handle) +
+    '/badge.svg' +
+    (range === 'all' ? '' : '?range=' + range);
+  return (
+    <section className="panel">
+      <div className="section-heading">
+        <div>
+          <h2>Show it off</h2>
+          <p className="small muted">
+            Add this live badge to a README. It counts published projects only.
+          </p>
+        </div>
+        <div className="period-tabs" role="group" aria-label="Badge range">
+          {(['all', 'week'] as const).map((value) => (
+            <button key={value} aria-pressed={range === value} onClick={() => setRange(value)}>
+              {value === 'all' ? 'All time' : 'This week'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p>
+        <img src={url} alt="HackTrail badge preview" height={20} />
+      </p>
+      <CopyField
+        label="Markdown"
+        value={`[![HackTrail](${url})](${location.origin}/u/${encodeURIComponent(handle)})`}
+      />
+    </section>
+  );
+}
+
 export function Community() {
-  const resource =
-    useResource<{ handle: string; name: string; bio: string; totalMs: number; projects: number }[]>(
-      '/public/community',
-    );
+  const [period, setPeriod] = useState<'today' | 'week' | 'month'>('week');
+  const resource = useResource<
+    {
+      handle: string;
+      name: string;
+      bio: string;
+      totalMs: number;
+      projects: number;
+      streak: number;
+      hackClubVerified: boolean;
+    }[]
+  >('/public/community?period=' + period, 60_000);
   return (
     <>
-      <PageHeader eyebrow="A little shared momentum" title="Builders this week">
+      <PageHeader
+        eyebrow="A little shared momentum"
+        title={
+          period === 'today'
+            ? 'Builders today'
+            : period === 'week'
+              ? 'Builders this week'
+              : 'Builders this month'
+        }
+        action={
+          <div className="period-tabs" role="group" aria-label="Leaderboard period">
+            {(['today', 'week', 'month'] as const).map((value) => (
+              <button key={value} aria-pressed={period === value} onClick={() => setPeriod(value)}>
+                {value === 'today' ? 'Today' : value === 'week' ? '7 days' : '30 days'}
+              </button>
+            ))}
+          </div>
+        }
+      >
         An opt-in board of public project activity. Everyone’s pace is different.
       </PageHeader>
       <p className="small muted">
-        Last 7 days in UTC · Up to 100 builders · Recorded editor activity
+        {period === 'today' ? 'Today' : period === 'week' ? 'Last 7 days' : 'Last 30 days'} in UTC ·
+        Up to 100 builders · Recorded editor activity
       </p>
       {resource.loading && <Loading />}
       {resource.error && <Notice error>{resource.error.message}</Notice>}
@@ -102,8 +183,12 @@ export function Community() {
                 <span className="avatar">{person.name.slice(0, 1).toUpperCase()}</span>
                 <div>
                   <a href={'/u/' + person.handle}>{person.name}</a>
+                  {person.hackClubVerified && <span className="verified-mark">Hack Club</span>}
                   <span className="muted small block">
                     @{person.handle} · {person.projects} published project(s)
+                    {person.streak > 1 && (
+                      <span className="streak-chip"> · {person.streak}-day streak</span>
+                    )}
                   </span>
                 </div>
                 <strong>{durationLabel(person.totalMs)}</strong>

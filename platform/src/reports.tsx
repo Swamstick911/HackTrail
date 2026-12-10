@@ -3,7 +3,17 @@ import type { EvidenceReport, ReportOptions } from '../../src/platform/reports.j
 import type { PlatformProject } from '../../src/platform/store.js';
 import { kindLabels } from '../../src/shared/events.js';
 import { api, downloadJson, useAction, useResource } from './api.js';
-import { Empty, Icon, Loading, Notice, PageHeader, Stats, durationLabel } from './components.js';
+import {
+  CopyField,
+  Empty,
+  Icon,
+  Loading,
+  Notice,
+  PageHeader,
+  Stats,
+  durationLabel,
+} from './components.js';
+import { yswsSubmission } from '../../src/shared/ysws.js';
 
 export function ReportView({ report }: { report: EvidenceReport }) {
   const [limit, setLimit] = useState(30);
@@ -352,9 +362,29 @@ export function PublicReport({ token }: { token: string }) {
           >
             This is a fixed snapshot, not a live project feed.
           </PageHeader>
+          <YswsPanel report={resource.data} />
           <ReportView report={resource.data} />
         </>
       )}
     </>
+  );
+}
+
+function YswsPanel({ report }: { report: EvidenceReport }) {
+  const submission = yswsSubmission(report, location.origin + location.pathname);
+  return (
+    <section className="panel ysws-panel">
+      <div className="section-heading">
+        <div>
+          <h2>Submitting to a YSWS program?</h2>
+          <p className="small muted">
+            Paste these into the program's form. The suggested hours are editor activity only; the
+            program decides what it approves.
+          </p>
+        </div>
+      </div>
+      <CopyField label="Override Hours Spent" value={String(submission.hours)} />
+      <CopyField label="Justification" value={submission.justification} multiline />
+    </section>
   );
 }
