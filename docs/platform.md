@@ -144,6 +144,20 @@ systemctl daemon-reload && systemctl enable --now hacktrail-autodeploy.timer
 
 Follow deploys with `journalctl -u hacktrail-autodeploy -f`. Run one immediately with `systemctl start hacktrail-autodeploy`. `deploy/nest/hacktrail.service` is the matching service unit for the platform itself. Unauthenticated GitHub API calls are rate limited per IP; on a shared host the script simply retries on the next run.
 
+### Nightly backups on a single server
+
+`deploy/nest/backup.mjs` copies `auth.sqlite` and `activity.sqlite` with SQLite's online backup, so the server keeps running and each copy is consistent. It checks each copy's integrity and also saves `.env` and `auth.secret`, which hold the secrets needed to restore working sign-ins. Copies go to `~/hacktrail-backups/<date>` with owner-only permissions; the newest 14 are kept (`HACKTRAIL_BACKUP_DIR` and `HACKTRAIL_BACKUP_KEEP` change this). The timer runs it at 03:30 server time, and catches up after downtime.
+
+```sh
+cp deploy/nest/hacktrail-backup.service deploy/nest/hacktrail-backup.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now hacktrail-backup.timer
+systemctl start hacktrail-backup && journalctl -u hacktrail-backup -n 5
+```
+
+Backups on the same server do not survive losing the server. Copy one off it regularly, for example from your own computer with `scp -r <user>@<host>:hacktrail-backups ./hacktrail-backups`, and keep it private: it contains every account and the auth secret.
+
+To restore, stop the service, copy `auth.sqlite`, `activity.sqlite` and `auth.secret` (when present) from one backup folder into the data directory, restore `.env` from `env` if needed, and start the service.
+
 ## Verification and remaining release gates
 
 ```sh
