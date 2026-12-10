@@ -3,6 +3,7 @@ import { accentThemes, type Profile } from '../../src/platform/contracts.js';
 import { api, useAction, useResource } from './api.js';
 import { CopyField, Icon, Notice, PageHeader } from './components.js';
 import type { PlatformMeta } from './auth.js';
+import { ModeSwitch } from './mode.js';
 
 export function Settings({
   profile,
@@ -118,6 +119,11 @@ export function Settings({
           <p className="field-help" style={{ marginTop: 0 }}>
             Colors your workspace and your public profile.
           </p>
+          <div className="appearance-row">
+            <span>Appearance</span>
+            <ModeSwitch />
+            <span className="field-help">Saved on this device. Auto follows your system.</span>
+          </div>
           <label className="check-label">
             <input type="checkbox" name="public" defaultChecked={profile.isPublic} />
             Make my profile public

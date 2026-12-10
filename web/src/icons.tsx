@@ -21,7 +21,10 @@ type IconName =
   | 'chevron'
   | 'overlap'
   | 'power'
-  | 'check';
+  | 'check'
+  | 'sun'
+  | 'moon'
+  | 'monitor';
 const paths: Record<IconName, string[]> = {
   trail: ['M6 4v10a4 4 0 0 0 4 4h7', 'M14 14l4 4-4 4', 'M6 4h12v6H6'],
   plus: ['M12 5v14', 'M5 12h14'],
@@ -42,6 +45,19 @@ const paths: Record<IconName, string[]> = {
   note: ['M12 4H4v16h16v-8', 'M10 14l1-5L19 1l4 4-8 8z'],
   chevron: ['M9 5l7 7-7 7'],
   check: ['M5 12l4 4L19 6'],
+  sun: [
+    'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+    'M12 2v2',
+    'M12 20v2',
+    'M4.9 4.9l1.4 1.4',
+    'M17.7 17.7l1.4 1.4',
+    'M2 12h2',
+    'M20 12h2',
+    'M4.9 19.1l1.4-1.4',
+    'M17.7 6.3l1.4-1.4',
+  ],
+  moon: ['M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'],
+  monitor: ['M3 4h18v12H3z', 'M8 20h8', 'M12 16v4'],
   overlap: ['M15 8a7 7 0 1 1-14 0 7 7 0 0 1 14 0', 'M23 16a7 7 0 1 1-14 0 7 7 0 0 1 14 0'],
   power: ['M12 2v10', 'M6.3 5.4a9 9 0 1 0 11.4 0'],
 };

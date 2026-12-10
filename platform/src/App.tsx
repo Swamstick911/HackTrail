@@ -3,6 +3,7 @@ import type { Profile } from '../../src/platform/contracts.js';
 import { ApiError, api, useAction, useResource } from './api.js';
 import { Auth, type PlatformMeta } from './auth.js';
 import { Landing } from './landing.js';
+import { ModeSwitch } from './mode.js';
 import { Icon, Loading, Notice } from './components.js';
 import { Overview } from './overview.js';
 import { ProjectPage, Projects } from './projects.js';
@@ -42,12 +43,15 @@ export function App() {
   }, [path]);
   if (path === '/reset-password')
     return (
-      <Auth
-        onSignedIn={() => {
-          navigate('/');
-          profile.refresh();
-        }}
-      />
+      <>
+        <Auth
+          onSignedIn={() => {
+            navigate('/');
+            profile.refresh();
+          }}
+        />
+        <ModeSwitch floating />
+      </>
     );
   const publicView =
     path.startsWith('/u/') || path.startsWith('/reports/') || path === '/community';
@@ -62,12 +66,15 @@ export function App() {
       return <SignedOutHome onSignIn={() => navigate('/signin')} />;
     if (profile.error instanceof ApiError && profile.error.status === 401)
       return (
-        <Auth
-          onSignedIn={() => {
-            if (path === '/reset-password' || path === '/signin') navigate('/');
-            profile.refresh();
-          }}
-        />
+        <>
+          <Auth
+            onSignedIn={() => {
+              if (path === '/reset-password' || path === '/signin') navigate('/');
+              profile.refresh();
+            }}
+          />
+          <ModeSwitch floating />
+        </>
       );
     return (
       <div className="narrow page">
@@ -160,6 +167,7 @@ export function App() {
               <Icon name="trail" />
               Open source
             </a>
+            <ModeSwitch />
             <div className="account-block">
               <span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span>
               <div>
@@ -192,6 +200,7 @@ export function App() {
           <a className="button" href="/">
             Your workspace
           </a>
+          <ModeSwitch floating />
         </header>
       )}
       <main id="main" className="page">
@@ -216,10 +225,13 @@ function SignedOutHome({ onSignIn }: { onSignIn: () => void }) {
     document.title = 'HackTrail | Honest hours for building with AI';
   }, []);
   return (
-    <Landing
-      hackClubEnabled={Boolean(meta.data?.hackClubEnabled)}
-      onGetStarted={onSignIn}
-      onSignIn={onSignIn}
-    />
+    <>
+      <Landing
+        hackClubEnabled={Boolean(meta.data?.hackClubEnabled)}
+        onGetStarted={onSignIn}
+        onSignIn={onSignIn}
+      />
+      <ModeSwitch floating />
+    </>
   );
 }

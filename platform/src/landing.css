@@ -231,7 +231,7 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   align-items: center;
   height: 28px;
-  background: linear-gradient(#d6ddef, #d6ddef) center / 100% 1px no-repeat;
+  background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat;
 }
 .lp-segment {
   height: 17px;
@@ -354,7 +354,7 @@
   font-size: 0.75rem;
 }
 .lp-features-band {
-  background: #f7f8fb;
+  background: var(--subtle);
 }
 .lp-programs {
   align-items: center;
