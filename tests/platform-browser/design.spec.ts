@@ -30,7 +30,7 @@ test('activity can be explored by keyboard and touch across periods and screen s
   await page.getByLabel('Email', { exact: true }).fill('avery@example.test');
   await page.getByLabel('Password', { exact: true }).fill('a unique design test password');
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Keep going, Avery.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /, Avery\.$/ })).toBeVisible();
   const keyResponse = await page.request.post('/api/keys', {
     data: { label: 'Design test editor', scopes: ['write:activity'] },
   });

@@ -11,7 +11,7 @@ async function signup(page: Page, name: string) {
   await page.getByLabel('Email', { exact: true }).fill(name.toLowerCase() + '@example.test');
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Keep going, ' + name + '.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: new RegExp(', ' + name + '\\.$') })).toBeVisible();
 }
 async function sync(page: Page, token: string, name: string) {
   const now = Date.now() - 120_000;

@@ -24,6 +24,9 @@ export const projectDetailsSchema = z
   })
   .strict();
 export type ProjectDetails = z.infer<typeof projectDetailsSchema>;
+/** Personal color themes. Each one recolors the workspace and the public profile. */
+export const accentThemes = ['indigo', 'ember', 'ocean', 'forest', 'grape', 'sunset'] as const;
+export type AccentTheme = (typeof accentThemes)[number];
 export const profileSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
@@ -42,6 +45,8 @@ export const profileSchema = z
     isPublic: z.boolean(),
     leaderboard: z.boolean(),
     dailyGoalMinutes: z.number().int().min(0).max(720),
+    // Optional so older clients that omit it keep the saved theme.
+    accent: z.enum(accentThemes).optional(),
   })
   .strict();
 export type ProfileSettings = z.infer<typeof profileSchema>;

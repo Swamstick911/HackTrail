@@ -22,6 +22,10 @@ export function App() {
   const [path, setPath] = useState(location.pathname);
   const profile = useResource<Profile>('/me');
   const action = useAction();
+  const accent = profile.data?.accent ?? 'indigo';
+  useEffect(() => {
+    document.documentElement.dataset.accent = accent;
+  }, [accent]);
   useEffect(() => {
     const change = () => setPath(location.pathname);
     window.addEventListener('popstate', change);

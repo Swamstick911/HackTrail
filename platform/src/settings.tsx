@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Profile } from '../../src/platform/contracts.js';
+import { accentThemes, type Profile } from '../../src/platform/contracts.js';
 import { api, useAction, useResource } from './api.js';
 import { CopyField, Icon, Notice, PageHeader } from './components.js';
 import type { PlatformMeta } from './auth.js';
@@ -45,6 +45,7 @@ export function Settings({
                   dailyGoalMinutes: Number(data.get('goal')),
                   isPublic: data.has('public'),
                   leaderboard: data.has('leaderboard'),
+                  accent: data.get('accent') ?? undefined,
                 },
                 'PUT',
               );
@@ -95,6 +96,28 @@ export function Settings({
               <span className="field-help">Set to 0 to turn off your daily goal.</span>
             </label>
           </div>
+          <fieldset className="theme-picker">
+            <legend>Your color</legend>
+            {accentThemes.map((theme) => (
+              <label key={theme} data-accent={theme}>
+                <input
+                  type="radio"
+                  name="accent"
+                  value={theme}
+                  defaultChecked={(profile.accent ?? 'indigo') === theme}
+                  onChange={() => {
+                    // Preview right away; Save keeps it.
+                    document.documentElement.dataset.accent = theme;
+                  }}
+                />
+                <span className="theme-swatch" aria-hidden="true" />
+                <span>{theme[0]!.toUpperCase() + theme.slice(1)}</span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="field-help" style={{ marginTop: 0 }}>
+            Colors your workspace and your public profile.
+          </p>
           <label className="check-label">
             <input type="checkbox" name="public" defaultChecked={profile.isPublic} />
             Make my profile public

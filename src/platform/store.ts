@@ -183,7 +183,12 @@ export class PlatformStore {
   }
 
   updateProfile(id: string, input: ProfileSettings) {
-    const profile = { ...this.profile(id), ...profileSchema.parse(input) };
+    const parsed = profileSchema.parse(input);
+    const profile = {
+      ...this.profile(id),
+      ...parsed,
+      accent: parsed.accent ?? this.profile(id).accent,
+    };
     this.database
       .prepare('UPDATE profiles SET payload = ? WHERE id = ?')
       .run(JSON.stringify(profile), id);

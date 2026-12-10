@@ -215,6 +215,20 @@ describe('Hack Club identity', () => {
   });
 });
 
+describe('personal themes', () => {
+  it('keeps the chosen color when a later save omits it, and colors the badge', async () => {
+    const settings = profileSettings(store.profile('ada'));
+    store.updateProfile('ada', { ...settings, accent: 'grape' });
+    store.updateProfile('ada', settings);
+    expect(store.profile('ada').accent).toBe('grape');
+    expect(() => store.updateProfile('ada', { ...settings, accent: 'neon' as 'grape' })).toThrow();
+    expect((await get('/u/ada/badge.svg')).body).toContain('#8338d6');
+    const profile = (await get('/api/public/profiles/ada')).json().profile;
+    expect(profile.accent).toBe('grape');
+    expect(profile).not.toHaveProperty('hackClubVerification');
+  });
+});
+
 describe('YSWS submission text', () => {
   it('suggests editor hours only and explains agent time', () => {
     const result = yswsSubmission(

@@ -32,8 +32,12 @@ export function Overview({
   return (
     <>
       <PageHeader
-        eyebrow="The work adds up"
-        title={'Keep going, ' + profile.name.split(' ')[0] + '.'}
+        eyebrow={greeting().eyebrow}
+        title={
+          <>
+            {greeting().title}, <span className="gradient-text">{profile.name.split(' ')[0]}</span>.
+          </>
+        }
         action={
           <select
             aria-label="Statistics period"
@@ -46,7 +50,7 @@ export function Overview({
           </select>
         }
       >
-        Here’s what you’ve been making time for.
+        {encouragement(trends.data, stats)}
       </PageHeader>
       {(resource.error || action.error) && (
         <Notice error>{resource.error?.message || action.error}</Notice>
@@ -124,7 +128,7 @@ export function Overview({
           <Stats stats={stats} />
           {trends.data && (
             <div className="insight-row">
-              <StreakCard streak={trends.data.streak} />
+              <StreakCard streak={trends.data.streak} days={trends.data.heatmap} />
               <section className="panel">
                 <div className="section-heading">
                   <div>
@@ -282,4 +286,23 @@ function DailyGoal({
       </button>
     </section>
   );
+}
+
+function greeting() {
+  const hour = new Date().getHours();
+  if (hour >= 5 && hour < 12) return { eyebrow: 'Fresh start', title: 'Good morning' };
+  if (hour >= 12 && hour < 17) return { eyebrow: 'Deep in it', title: 'Good afternoon' };
+  if (hour >= 17 && hour < 22) return { eyebrow: 'Evening session', title: 'Good evening' };
+  return { eyebrow: 'Burning the midnight oil', title: 'Still up' };
+}
+
+function encouragement(trends: Insights | undefined, stats: Dashboard | undefined) {
+  const today = trends?.heatmap.at(-1)?.totalMs ?? 0;
+  const streak = trends?.streak.current ?? 0;
+  if (streak >= 2 && trends?.streak.todayCounts)
+    return `${streak} days in a row and today already counts. Look at you go.`;
+  if (streak >= 2) return `You’re on a ${streak}-day streak. A little work today keeps it alive.`;
+  if (today > 0) return `${durationLabel(today)} so far today. The trail is getting longer.`;
+  if (stats?.totalMs) return 'Welcome back. Pick up where you left off.';
+  return 'Here’s what you’ve been making time for.';
 }

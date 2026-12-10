@@ -24,8 +24,8 @@ export function PageHeader({
   children,
   action,
 }: {
-  eyebrow?: string;
-  title: string;
+  eyebrow?: ReactNode;
+  title: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
 }) {
@@ -171,6 +171,59 @@ export function WeekChart({ daily }: { daily: Dashboard['daily'] }) {
     </div>
   );
 }
+/** A stable color slot (0-5) for a project, from its whole name. */
+export function projectColor(name: string) {
+  // FNV-1a spreads similar names across slots better than a simple rolling hash.
+  let hash = 0x811c9dc5;
+  for (const character of name) {
+    hash ^= character.charCodeAt(0);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash % 6;
+}
+
+const languageColors: Record<string, string> = {
+  typescript: '#3178c6',
+  javascript: '#f1c40f',
+  typescriptreact: '#3178c6',
+  javascriptreact: '#f1c40f',
+  python: '#3572a5',
+  rust: '#dea584',
+  go: '#00add8',
+  java: '#b07219',
+  kotlin: '#a97bff',
+  swift: '#f05138',
+  c: '#555555',
+  'c++': '#f34b7d',
+  cpp: '#f34b7d',
+  'c#': '#178600',
+  csharp: '#178600',
+  ruby: '#cc342d',
+  php: '#4f5d95',
+  html: '#e34c26',
+  css: '#663399',
+  scss: '#c6538c',
+  svelte: '#ff3e00',
+  vue: '#41b883',
+  dart: '#00b4ab',
+  lua: '#000080',
+  shell: '#89e051',
+  shellscript: '#89e051',
+  markdown: '#4a6fa5',
+  json: '#8b8b8b',
+  zig: '#ec915c',
+  elixir: '#6e4a7e',
+  haskell: '#5e5086',
+};
+const fallbackColors = ['#5b6cf0', '#ff7a59', '#12b5a6', '#f5a524', '#43b65f', '#d65db1'];
+function seriesColor(name: string, index: number, kind: 'language' | 'other') {
+  if (kind === 'language') {
+    const known = languageColors[name.toLowerCase()];
+    if (known) return known;
+  }
+  return fallbackColors[index % fallbackColors.length]!;
+}
+
 export function Breakdown({
   title,
   values,
@@ -179,6 +232,7 @@ export function Breakdown({
   values: { name: string; totalMs: number }[];
 }) {
   const total = values.reduce((sum, item) => sum + item.totalMs, 0);
+  const kind = title === 'Languages' ? 'language' : 'other';
   return (
     <section className="panel breakdown-panel">
       <div className="section-heading">
@@ -187,15 +241,30 @@ export function Breakdown({
       </div>
       {values.length ? (
         <ul className="breakdown">
-          {values.slice(0, 8).map((item) => (
-            <li key={item.name}>
-              <div>
-                <span>{item.name}</span>
-                <span className="muted">{durationLabel(item.totalMs)}</span>
-              </div>
-              <progress value={item.totalMs} max={Math.max(1, total)} aria-label={item.name} />
-            </li>
-          ))}
+          {values.slice(0, 8).map((item, index) => {
+            const color = seriesColor(item.name, index, kind);
+            const share = total ? (item.totalMs / total) * 100 : 0;
+            return (
+              <li key={item.name}>
+                <div>
+                  <span>
+                    <i className="lang-dot" style={{ background: color }} aria-hidden="true" />
+                    {item.name}
+                  </span>
+                  <span className="muted">
+                    {durationLabel(item.totalMs)} · {Math.round(share)}%
+                  </span>
+                </div>
+                <div
+                  className="color-bar"
+                  role="img"
+                  aria-label={item.name + ': ' + Math.round(share) + '% of the time'}
+                >
+                  <i style={{ width: share + '%', background: color }} />
+                </div>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="muted panel-empty">Details appear when your editor sends activity.</p>
@@ -215,7 +284,7 @@ export function ProjectRows({
       {projects.map((project) => (
         <div className="project-row" key={project.id}>
           <span
-            className={'project-symbol project-color-' + (project.name.charCodeAt(0) % 4)}
+            className={'project-symbol project-color-' + projectColor(project.name)}
             aria-hidden="true"
           >
             {project.name.slice(0, 1).toUpperCase()}
@@ -295,8 +364,17 @@ export interface StreakInfo {
   thresholdMs: number;
   todayCounts: boolean;
 }
-export function StreakCard({ streak, compact = false }: { streak: StreakInfo; compact?: boolean }) {
+export function StreakCard({
+  streak,
+  days = [],
+  compact = false,
+}: {
+  streak: StreakInfo;
+  days?: { date: string; totalMs: number }[];
+  compact?: boolean;
+}) {
   const minutes = Math.round(streak.thresholdMs / 60_000);
+  const week = days.slice(-7);
   return (
     <section className={'panel streak-card' + (streak.current ? ' on-fire' : '')}>
       <div className="streak-flame" aria-hidden="true">
@@ -320,6 +398,19 @@ export function StreakCard({ streak, compact = false }: { streak: StreakInfo; co
         </span>
         {!compact && <span className="small muted block">Longest: {streak.longest} days</span>}
       </div>
+      {week.length > 0 && (
+        <div className="streak-week" aria-label="The last seven days">
+          {week.map((day) => (
+            <span key={day.date} title={durationLabel(day.totalMs)}>
+              <i className={day.totalMs >= streak.thresholdMs ? 'lit' : ''} />
+              {new Date(day.date + 'T12:00:00Z').toLocaleDateString(undefined, {
+                weekday: 'narrow',
+                timeZone: 'UTC',
+              })}
+            </span>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

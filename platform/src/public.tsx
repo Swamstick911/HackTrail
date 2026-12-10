@@ -20,7 +20,9 @@ import {
 
 export function PublicProfile({ handle }: { handle: string }) {
   const resource = useResource<{
-    profile: Pick<Profile, 'handle' | 'name' | 'bio' | 'timezone'> & { hackClubVerified: boolean };
+    profile: Pick<Profile, 'handle' | 'name' | 'bio' | 'timezone' | 'accent' | 'createdAt'> & {
+      hackClubVerified: boolean;
+    };
     stats: Dashboard;
     insights: Insights;
   }>('/public/profiles/' + encodeURIComponent(handle));
@@ -29,23 +31,38 @@ export function PublicProfile({ handle }: { handle: string }) {
       {resource.loading && <Loading />}
       {resource.error && <Notice error>{resource.error.message}</Notice>}
       {resource.data && (
-        <>
-          <PageHeader
-            eyebrow={
-              '@' +
-              resource.data.profile.handle +
-              (resource.data.profile.hackClubVerified ? ' · Hack Club verified' : '')
-            }
-            title={resource.data.profile.name}
-          >
-            {resource.data.profile.bio || 'Making things, one session at a time.'}
-          </PageHeader>
-          <p className="muted small">
-            Published projects · Last 7 days · {resource.data.profile.timezone}
-          </p>
+        <div data-accent={resource.data.profile.accent ?? 'indigo'}>
+          <section className="profile-hero">
+            <span className="hero-avatar" aria-hidden="true">
+              {resource.data.profile.name.slice(0, 1).toUpperCase()}
+            </span>
+            <div>
+              <p className="eyebrow">@{resource.data.profile.handle}</p>
+              <h1>{resource.data.profile.name}</h1>
+              <p>{resource.data.profile.bio || 'Making things, one session at a time.'}</p>
+              <div className="hero-chips">
+                {resource.data.insights.streak.current > 0 && (
+                  <span>🔥 {resource.data.insights.streak.current}-day streak</span>
+                )}
+                {resource.data.profile.hackClubVerified && <span>Hack Club verified</span>}
+                <span>
+                  Since{' '}
+                  {new Date(resource.data.profile.createdAt).toLocaleDateString(undefined, {
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </span>
+                <span>{resource.data.profile.timezone.replaceAll('_', ' ')}</span>
+              </div>
+            </div>
+          </section>
+          <p className="muted small">Published projects · Last 7 days</p>
           <Stats stats={resource.data.stats} />
           <div className="insight-row">
-            <StreakCard streak={resource.data.insights.streak} />
+            <StreakCard
+              streak={resource.data.insights.streak}
+              days={resource.data.insights.heatmap}
+            />
             <section className="panel">
               <h2>Last 26 weeks</h2>
               <Heatmap days={resource.data.insights.heatmap} />
@@ -64,21 +81,23 @@ export function PublicProfile({ handle }: { handle: string }) {
             {resource.data.stats.projects.length ? (
               <>
                 <ProjectRows projects={resource.data.stats.projects} />
-                {resource.data.stats.projects.map((project) => (
-                  <div className="public-project-links" key={project.id}>
-                    <strong>{project.name}</strong>
-                    {project.repositoryUrl && (
-                      <a href={project.repositoryUrl} rel="noreferrer" target="_blank">
-                        Repository
-                      </a>
-                    )}
-                    {project.demoUrl && (
-                      <a href={project.demoUrl} rel="noreferrer" target="_blank">
-                        Live project
-                      </a>
-                    )}
-                  </div>
-                ))}
+                {resource.data.stats.projects
+                  .filter((project) => project.repositoryUrl || project.demoUrl)
+                  .map((project) => (
+                    <div className="public-project-links" key={project.id}>
+                      <strong>{project.name}</strong>
+                      {project.repositoryUrl && (
+                        <a href={project.repositoryUrl} rel="noreferrer" target="_blank">
+                          Repository
+                        </a>
+                      )}
+                      {project.demoUrl && (
+                        <a href={project.demoUrl} rel="noreferrer" target="_blank">
+                          Live project
+                        </a>
+                      )}
+                    </div>
+                  ))}
               </>
             ) : (
               <Empty title="Still behind the scenes">
@@ -91,7 +110,7 @@ export function PublicProfile({ handle }: { handle: string }) {
             Only deliberately published projects appear here. Activity totals do not verify
             authorship or represent approved program hours.
           </p>
-        </>
+        </div>
       )}
     </>
   );

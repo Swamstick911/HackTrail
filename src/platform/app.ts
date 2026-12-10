@@ -397,6 +397,7 @@ export function createPlatform(options: PlatformOptions) {
       dailyGoalMinutes: _goal,
       leaderboard: _leaderboard,
       slackId: _slack,
+      hackClubVerification: _verification,
       ...publicProfile
     } = profile;
     return {
@@ -554,7 +555,19 @@ export function createPlatform(options: PlatformOptions) {
     const label = query.label?.trim() || (query.project ? query.project : 'HackTrail');
     const suffix =
       query.range === 'all' ? '' : query.range === 'today' ? ' today' : ' this ' + query.range;
-    return badgeSvg(label, durationLabel(stats.editorMs) + suffix);
+    const badgeColors = {
+      indigo: '#4057cf',
+      ember: '#e5334b',
+      ocean: '#0a7ea4',
+      forest: '#2b8049',
+      grape: '#8338d6',
+      sunset: '#d9480f',
+    } as const;
+    return badgeSvg(
+      label,
+      durationLabel(stats.editorMs) + suffix,
+      badgeColors[profile.accent ?? 'indigo'],
+    );
   });
 
   // Public, totals-only feed read by https://trackertracker.getclack.club every 10 minutes.
