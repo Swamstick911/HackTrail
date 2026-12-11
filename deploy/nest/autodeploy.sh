@@ -19,8 +19,12 @@ main() {
     flock -n 9 || { echo "Another deploy is running."; return 0; }
   fi
 
+  # nvm is not written for strict mode (unset variables, non-zero returns), so load it without.
+  set +eu
   # shellcheck disable=SC1091
   source "$HOME/.nvm/nvm.sh"
+  set -eu
+  command -v node >/dev/null || { echo "Node.js was not found after loading nvm."; return 1; }
   git fetch --quiet origin "$branch"
   local current target
   current=$(git rev-parse HEAD)

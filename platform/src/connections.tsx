@@ -57,8 +57,10 @@ export function Connections() {
             </div>
           )}
           <p className="small muted">
-            Prefer to do it by hand? Download the extension, install it with{' '}
-            <strong>Extensions: Install from VSIX</strong>, open your project, then connect.
+            Prefer to do it by hand? Download the extension, then in VS Code open the Extensions
+            view, choose <strong>…</strong> → <strong>Install from VSIX</strong>, open your project,
+            and connect. On Windows, don't double-click the file: that opens Visual Studio's
+            installer, which can't install VS Code extensions.
           </p>
           <div className="actions">
             {meta.data?.extensionAvailable ? (
