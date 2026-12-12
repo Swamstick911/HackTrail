@@ -47,10 +47,10 @@ An adversarial review of the 0.5 baseline against the eleven requirements produc
 ### Fixed
 
 - An agent run that began before a selected period and never stopped reported no runtime and no incomplete run, so an unterminated run appeared as the absence of one. `reviewActivity` now reports it as incomplete while it could still have contributed runtime, and stops once it passes the 12-hour cap. Covered in `tests/evidence.test.ts`.
+- **December 12: shared reports preserve the same warning.** Reviews and report selection now use `reconstructAgentRuns` in `src/shared/agent-runs.ts`, retaining only the boundaries needed to reproduce totals and incomplete-run warnings. Shared-report tests cover pre-period open runs, interruptions, replacement starts, session cleanup, and disclosure limits. Submission text describes failures and interrupted runtime without claiming resolution or absence of AI use.
 
 ### Open defects
 
-- **Counting policy is decided twice.** `reviewActivity` in `src/shared/review.ts` and `selectedEvents` in `src/platform/reports.ts` each reconstruct runs from the same key. Extract one run-reconstruction function returning intervals, boundary references, and anomalies, and use it for both review totals and evidence selection. Until then a report's summary and its selected events can disagree.
 - **Source precedence is inconsistent.** `TrackingStore.heartbeat` credits overlapping time to the first accepted sample, while `rebuild` prefers native signals over compatibility heartbeats. A WakaTime interval followed by an overlapping native interval stays credited to `heartbeat` until a rebuild changes it to `keyboard`. Choose one documented, deterministic projection and apply it whenever affected observations arrive.
 - **Duplicate starts shorten a run.** Two `agent_started` events on one run key keep only the later start. The earlier interval is dropped rather than reported as an unknown.
 - **Ordering depends on identifiers.** Events with equal timestamps break ties on event ID, so ordering can depend on UUID order. Preserve native sequence where a harness supplies one.

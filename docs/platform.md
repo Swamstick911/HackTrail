@@ -97,7 +97,7 @@ Shared reports include an **Override Hours Spent** value and a **Justification**
 
 Device keys can send activity. Statistics keys can read project metadata and aggregate statistics. Both are stored as hashes, displayed once, scoped, and revocable. Account settings, raw evidence, exports, notes, and reports require a browser session.
 
-Reports are immutable snapshots of a selected period up to 32 days. Preview optional Git and note disclosure before sharing. A changed preview requires another review before a link is created. Start/stop metadata outside the period is included only when needed to establish a crossing run, up to 12 hours away. Counted time is clipped to the selected period.
+Reports are immutable snapshots of a selected period up to 32 days. Preview optional Git and note disclosure before sharing. A changed preview requires another review before a link is created. Start/stop metadata outside the period is included only when needed to reproduce runtime or incomplete-run warnings, up to 12 hours away. Counted time is clipped to the selected period. A recent run that started before the period without a stop remains visible as incomplete and adds no runtime. Existing shared reports remain immutable; create a new report to apply updated evidence selection.
 
 Share links expire after 1, 7, or 30 days and can be revoked. Anyone with a link can read it. The server stores a hash of the token; the full URL is shown only when created. Revocation cannot erase a downloaded copy. Project or account deletion revokes its reports. A report fingerprint identifies its contents; it does not authenticate authorship or prove eligibility for approved hours.
 
@@ -138,7 +138,7 @@ Stop the platform before copying its entire data directory and authentication se
 
 `deploy/nest/` holds a pull-based deploy for one Linux server with systemd, written for Hack Club Nest. A timer runs `autodeploy.sh` every two minutes. When `origin/main` has a new commit, it waits until every GitHub check on that commit has passed, then fast-forwards, runs `npm ci` and `npm run build`, restarts the service and waits for `/api/health`. If the build fails or the service does not come back healthy, it resets to the previous commit, rebuilds, restarts, and records the bad commit in `~/.hacktrail-deploy-skip` so it is not retried. Commits whose checks fail are skipped the same way. No deploy credentials are stored on GitHub.
 
-The units assume the checkout is `/root/hacktrail` and Node comes from nvm. Install them once:
+The units assume the checkout is `/root/hacktrail` and Node comes from nvm. They explicitly set `User=root` so systemd supplies the home directory needed by nvm and the deploy script. Running as the default root user without `User=` does not guarantee that `HOME` is set. When updating an existing installation, copy the changed service units into `/etc/systemd/system/` and run `systemctl daemon-reload`; pulling repository changes alone does not update installed units. Install them once:
 
 ```sh
 cd ~/hacktrail && git pull

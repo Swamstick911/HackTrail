@@ -5,6 +5,7 @@ import { digest, type PlatformStore } from './store.js';
 import { StoreError } from '../server/store.js';
 import type { ActivityEvent } from '../shared/events.js';
 import { maxAgentRunMs, reviewActivity } from '../shared/review.js';
+import { reconstructAgentRuns } from '../shared/agent-runs.js';
 import { trackingPolicy } from '../shared/tracking.js';
 
 export const reportOptionsSchema = z
@@ -17,49 +18,14 @@ export const reportOptionsSchema = z
 export type ReportOptions = z.infer<typeof reportOptionsSchema>;
 
 function selectedEvents(events: ActivityEvent[], from: number, to: number) {
-  const selected = new Set(
-    events
-      .filter((event) => {
-        const time = Date.parse(event.occurredAt);
-        return time >= from && time < to;
-      })
-      .map((event) => event.id),
-  );
-  const open = new Map<string, ActivityEvent>();
-  const finished = new Set<string>();
-  for (const event of [...events].sort(
-    (a, b) =>
-      a.occurredAt.localeCompare(b.occurredAt) ||
-      Number(b.kind === 'agent_started') - Number(a.kind === 'agent_started') ||
-      a.id.localeCompare(b.id),
-  )) {
-    if (!event.metadata.sessionId) continue;
-    const key = JSON.stringify([
-      event.projectId,
-      event.source,
-      event.metadata.sessionId,
-      event.metadata.turnId ?? '',
-    ]);
-    if (event.kind === 'agent_started') {
-      open.set(key, event);
-      finished.delete(key);
-    }
-    if (event.kind !== 'agent_stopped') continue;
-    const start = open.get(key);
-    if (!start && event.metadata.hook === 'SessionEnd' && finished.has(key))
-      selected.delete(event.id);
-    if (start) {
-      const a = Date.parse(start.occurredAt);
-      const b = Date.parse(event.occurredAt);
-      if (b > from && a < to && b >= a && b - a <= maxAgentRunMs) {
-        selected.add(start.id);
-        selected.add(event.id);
-      }
-      finished.add(key);
-    }
-    open.delete(key);
-  }
-  return events.filter((event) => selected.has(event.id));
+  const { ordered, boundaryIds, ignoredBoundaryIds } = reconstructAgentRuns(events, { from, to });
+  return ordered.filter((event) => {
+    const time = Date.parse(event.occurredAt);
+    return (
+      !ignoredBoundaryIds.has(event.id) &&
+      ((time >= from && time < to) || boundaryIds.has(event.id))
+    );
+  });
 }
 
 export function previewReport(
@@ -138,7 +104,7 @@ export function previewReport(
       git: options.includeGit,
       notes: options.includeNotes,
       boundaryContext:
-        'Only start/stop boundaries needed for a crossing run are included from outside this period, up to 12 hours away. Counted time is clipped to the selected period.',
+        'Only start/stop boundaries needed to reproduce runtime or incomplete-run warnings are included from outside this period, up to 12 hours away. Counted time is clipped to the selected period.',
     },
     notice:
       'Observed activity is not verified authorship, productive-struggle time, or program-approved hours.',

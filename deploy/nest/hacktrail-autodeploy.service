@@ -5,6 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+User=root
 WorkingDirectory=/root/hacktrail
 ExecStart=/bin/bash /root/hacktrail/deploy/nest/autodeploy.sh
 TimeoutStartSec=20min

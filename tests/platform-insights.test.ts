@@ -256,7 +256,60 @@ describe('YSWS submission text', () => {
       'AI agent runtime: 2h 0m across 4 observed run(s) in Claude Code',
     );
     expect(result.justification).toContain('It is not added to the hours above');
+    expect(result.justification).toContain('2 failed tool call(s) were recorded');
+    expect(result.justification).not.toContain('were worked through');
+    expect(result.justification).toContain(
+      '1 agent run(s) had missing, repeated, or invalid boundaries',
+    );
     expect(result.justification).toContain('Full evidence: https://hacktrail.example/reports/abc');
+  });
+  it('explains interrupted runtime and failures even without a prompt event', () => {
+    const result = yswsSubmission({
+      project: { name: 'Interrupted project' },
+      range: { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' },
+      policy: { version: 1 },
+      tracking: { totalMs: 60_000 },
+      review: {
+        agentMs: 30_000,
+        overlapMs: 0,
+        closedRuns: 1,
+        incompleteRuns: 0,
+        interruptedRuns: 1,
+        userMessages: 0,
+        failedTools: 1,
+        sources: ['codex'],
+        checkpoints: [],
+      },
+    });
+    expect(result.hours).toBe(0.01);
+    expect(result.justification).toContain('1 failed tool call(s) were recorded');
+    expect(result.justification).toContain('1 paired agent run(s) were interrupted');
+    expect(result.justification).toContain('included only in the separate agent total');
+    expect(result.justification).not.toContain('neither adds time');
+  });
+  it('does not describe unknown runtime as an absence of AI runs', () => {
+    const result = yswsSubmission({
+      project: { name: 'Missing stop' },
+      range: { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' },
+      policy: { version: 1 },
+      tracking: { totalMs: 0 },
+      review: {
+        agentMs: 0,
+        overlapMs: 0,
+        closedRuns: 0,
+        incompleteRuns: 1,
+        interruptedRuns: 0,
+        userMessages: 0,
+        failedTools: 0,
+        sources: [],
+        checkpoints: [],
+      },
+    });
+    expect(result.justification).toContain('No AI agent runtime could be calculated');
+    expect(result.justification).toContain(
+      'Missing agent activity does not establish that no AI was used',
+    );
+    expect(result.justification).not.toContain('No AI agent runs were observed');
   });
 });
 

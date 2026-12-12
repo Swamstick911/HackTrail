@@ -3,5 +3,6 @@ Description=Back up the HackTrail databases
 
 [Service]
 Type=oneshot
+User=root
 WorkingDirectory=/root/hacktrail
 ExecStart=/bin/bash -c 'source /root/.nvm/nvm.sh && exec node --env-file-if-exists=.env deploy/nest/backup.mjs'

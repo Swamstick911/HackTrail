@@ -13,7 +13,7 @@ async function signup(page: Page, name: string) {
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByRole('heading', { name: new RegExp(', ' + name + '\\.$') })).toBeVisible();
 }
-async function sync(page: Page, token: string, name: string) {
+async function sync(page: Page, token: string, name: string, openRunAt?: number) {
   const now = Date.now() - 120_000;
   const samples = Array.from({ length: 30 }, (_, i) => ({
     id: 'sample-' + i,
@@ -33,6 +33,20 @@ async function sync(page: Page, token: string, name: string) {
       state: 'active',
       samples,
       events: [
+        ...(openRunAt === undefined
+          ? []
+          : [
+              {
+                schemaVersion: 1,
+                id: 'agent-unclosed',
+                projectId: 'local-project',
+                occurredAt: new Date(openRunAt).toISOString(),
+                source: 'claude-code',
+                actor: 'agent',
+                kind: 'agent_started',
+                metadata: { sessionId: 'session-unclosed' },
+              },
+            ]),
         {
           schemaVersion: 1,
           id: 'agent-start',
@@ -84,7 +98,8 @@ test('a builder approves an editor, syncs activity, publishes a project, and sha
   });
   const credential = await approved.json();
   expect(credential.status).toBe('approved');
-  const projectId = await sync(page, credential.token, 'Garden Journal');
+  const reportStart = new Date(Date.now() - 900_000).toISOString().slice(0, 19);
+  const projectId = await sync(page, credential.token, 'Garden Journal', Date.now() - 960_000);
   await page.goto('/');
   await expect(page.locator('.stats-grid').getByText('10m', { exact: true })).toBeVisible();
   await expect(page.locator('.stats-grid').getByText('5m', { exact: true })).toHaveCount(2);
@@ -107,9 +122,11 @@ test('a builder approves an editor, syncs activity, publishes a project, and sha
   await page.getByRole('button', { name: 'Save project', exact: true }).click();
   await expect(page.getByText('Project settings saved.')).toBeVisible();
   await page.getByRole('tab', { name: 'Share a report' }).click();
+  await page.getByLabel('From (UTC)').fill(reportStart);
   await page.getByLabel('Include work notes').check();
   await page.getByRole('button', { name: 'Preview report' }).click();
   await expect(page.getByRole('heading', { name: 'Your disclosure preview' })).toBeVisible();
+  await expect(page.getByText('1 incomplete agent runs', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Create share link' }).click();
   await expect(page.getByLabel('Report link', { exact: true })).toBeVisible();
   const url = await page.getByLabel('Report link', { exact: true }).inputValue();
@@ -117,6 +134,7 @@ test('a builder approves an editor, syncs activity, publishes a project, and sha
   const guest = await anonymous.newPage();
   await guest.goto(url);
   await expect(guest.getByRole('heading', { name: 'Garden Journal' })).toBeVisible();
+  await expect(guest.getByText('1 incomplete agent runs', { exact: true })).toBeVisible();
   await expect(
     guest.getByText('I fixed the date filter and tested the empty state.'),
   ).toBeVisible();

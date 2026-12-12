@@ -45,6 +45,9 @@ export function ReportView({ report }: { report: EvidenceReport }) {
             <li>Git context: {report.disclosure.git ? 'included' : 'excluded'}</li>
             <li>Work notes: {report.disclosure.notes ? 'included' : 'excluded'}</li>
           </ul>
+          <p className="small muted">
+            This report cannot establish continuous agent coverage or rule out unobserved AI use.
+          </p>
         </section>
         <section className="panel">
           <h3>Things to check</h3>
@@ -52,7 +55,7 @@ export function ReportView({ report }: { report: EvidenceReport }) {
             <li>{report.review.incompleteRuns} incomplete agent runs</li>
             <li>{report.review.interruptedRuns} interrupted runs</li>
             <li>{report.review.failedTools} failed tool actions</li>
-            <li>{report.review.closedRuns} completed runs</li>
+            <li>{report.review.closedRuns} runs with a recorded start and stop</li>
           </ul>
           <p className="small muted">These are context for a review, not evidence of misconduct.</p>
         </section>

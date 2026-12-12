@@ -302,3 +302,124 @@ it('shares only outside boundaries needed by a crossing run', () => {
   expect(report.events.map((item) => item.id)).toEqual(['crossing-start', 'crossing-stop']);
   expect(report.review.agentMs).toBe(40_000);
 });
+
+it('preserves a recent open run in a shared report without disclosing outside activity', () => {
+  const { projectId } = store.sync('alice', sync());
+  const start = event('open-before-period', projectId, -90_000);
+  store.user('alice').ingest([
+    start,
+    {
+      ...event('outside-note', projectId, -80_000, 'work_note'),
+      source: 'manual',
+      actor: 'user',
+      metadata: { excerpt: 'Unrelated private note' },
+    },
+  ]);
+  const options = {
+    range: { from: instant(-60_000), to: instant(0) },
+    includeGit: true,
+    includeNotes: true,
+  };
+  const created = createReport(store, 'alice', projectId, options, 1);
+  const shared = sharedReport(store, created.token);
+  expect(shared.review).toMatchObject({ agentMs: 0, closedRuns: 0, incompleteRuns: 1 });
+  expect(shared.tracking.totalMs).toBe(15_000);
+  expect(shared.events).toHaveLength(1);
+  expect(shared.events[0]).toMatchObject({
+    id: start.id,
+    occurredAt: start.occurredAt,
+    metadata: { sessionId: start.metadata.sessionId },
+  });
+  expect(shared.events[0]).not.toHaveProperty('evidence');
+  expect(shared.events[0]!.metadata).not.toHaveProperty('excerpt');
+  expect(JSON.stringify(shared)).not.toMatch(/private transcript|private-log|Unrelated private/);
+  expect(previewReport(store, 'alice', projectId, options).fingerprint).toBe(shared.fingerprint);
+});
+
+it.each([
+  { label: 'at the twelve-hour limit', offset: -12 * 3600_000, incomplete: 1 },
+  { label: 'older than the twelve-hour limit', offset: -12 * 3600_000 - 1, incomplete: 0 },
+  { label: 'at the exclusive end of the report', offset: 0, incomplete: 0 },
+])('handles an open run $label without inventing runtime', ({ offset, incomplete }) => {
+  const { projectId } = store.sync('alice', sync());
+  store.user('alice').ingest([event('boundary-start', projectId, offset)]);
+  const report = previewReport(store, 'alice', projectId, {
+    range: { from: instant(-60_000), to: instant(0) },
+    includeGit: false,
+    includeNotes: false,
+  });
+  expect(report.review).toMatchObject({ agentMs: 0, incompleteRuns: incomplete });
+  expect(report.events).toHaveLength(incomplete);
+});
+
+it('clips an interrupted run crossing both report boundaries and ignores session cleanup', () => {
+  const { projectId } = store.sync('alice', sync());
+  const start = event('crossing-start', projectId, -90_000);
+  const stop = event('crossing-interrupt', projectId, -5000, 'agent_stopped');
+  stop.metadata.interrupted = true;
+  const cleanup = event('session-cleanup', projectId, -1000, 'agent_stopped');
+  cleanup.metadata.hook = 'SessionEnd';
+  store.user('alice').ingest([start, stop, cleanup]);
+  const report = previewReport(store, 'alice', projectId, {
+    range: { from: instant(-60_000), to: instant(-10_000) },
+    includeGit: false,
+    includeNotes: false,
+  });
+  expect(report.events.map((item) => item.id)).toEqual([start.id, stop.id]);
+  expect(report.review).toMatchObject({
+    agentMs: 50_000,
+    overlapMs: 15_000,
+    closedRuns: 1,
+    interruptedRuns: 1,
+    incompleteRuns: 0,
+  });
+});
+
+it('retains the replacement boundary explaining an incomplete run', () => {
+  const { projectId } = store.sync('alice', sync());
+  const first = event('first-start', projectId, -50_000);
+  const replacement = event('replacement-start', projectId, -5000);
+  const stop = event('replacement-stop', projectId, -1000, 'agent_stopped');
+  store.user('alice').ingest([first, replacement, stop]);
+  const report = previewReport(store, 'alice', projectId, {
+    range: { from: instant(-60_000), to: instant(-10_000) },
+    includeGit: false,
+    includeNotes: false,
+  });
+  expect(report.events.map((item) => item.id)).toEqual([first.id, replacement.id]);
+  expect(report.review).toMatchObject({ agentMs: 0, closedRuns: 0, incompleteRuns: 1 });
+});
+
+it('does not invent an incomplete run when a paired stop falls exactly at the range start', () => {
+  const { projectId } = store.sync('alice', sync());
+  const start = event('ended-start', projectId, -90_000);
+  const stop = event('ended-stop', projectId, -60_000, 'agent_stopped');
+  store.user('alice').ingest([start, stop]);
+  const report = previewReport(store, 'alice', projectId, {
+    range: { from: instant(-60_000), to: instant(0) },
+    includeGit: false,
+    includeNotes: false,
+  });
+  expect(report.events.map((item) => item.id)).toEqual([start.id, stop.id]);
+  expect(report.review).toMatchObject({ agentMs: 0, closedRuns: 0, incompleteRuns: 0 });
+});
+
+it('does not turn session cleanup after an earlier run into an orphan in the shared period', () => {
+  const { projectId } = store.sync('alice', sync());
+  const cleanup = event('cleanup-only', projectId, -10_000, 'agent_stopped');
+  cleanup.metadata.hook = 'SessionEnd';
+  store
+    .user('alice')
+    .ingest([
+      event('earlier-start', projectId, -90_000),
+      event('earlier-stop', projectId, -80_000, 'agent_stopped'),
+      cleanup,
+    ]);
+  const report = previewReport(store, 'alice', projectId, {
+    range: { from: instant(-60_000), to: instant(0) },
+    includeGit: false,
+    includeNotes: false,
+  });
+  expect(report.events).toHaveLength(0);
+  expect(report.review).toMatchObject({ agentMs: 0, incompleteRuns: 0 });
+});

@@ -41,14 +41,21 @@ export function yswsSubmission(report: YswsReportInput, reportUrl?: string) {
   const lines = [
     `Tracked with HackTrail (counting policy v${report.policy.version}) from ${day(report.range.from)} to ${day(report.range.to)}.`,
     `Editor activity: ${durationLabel(report.tracking.totalMs)} (${hours} h). This is the suggested figure; it only counts time with keyboard or mouse input in the editor.`,
-    report.review.agentMs
+    report.review.closedRuns
       ? `AI agent runtime: ${durationLabel(report.review.agentMs)} across ${report.review.closedRuns} observed run(s)${harnesses.length ? ' in ' + harnesses.join(', ') : ''}. It is not added to the hours above; ${durationLabel(report.review.overlapMs)} of it overlapped with editor activity.`
-      : 'No AI agent runs were observed in this period.',
+      : 'No AI agent runtime could be calculated from paired start/stop events in this period.',
+    'Missing agent activity does not establish that no AI was used; unconfigured, disabled, delayed, or undisclosed collection can leave gaps.',
     report.review.userMessages
-      ? `${report.review.userMessages} prompt(s) were sent; ${report.review.failedTools} tool call(s) failed and were worked through.`
+      ? `${report.review.userMessages} prompt event(s) were recorded.`
       : '',
-    report.review.incompleteRuns || report.review.interruptedRuns
-      ? `${report.review.incompleteRuns} agent run(s) had a missing boundary and ${report.review.interruptedRuns} were interrupted; neither adds time.`
+    report.review.failedTools
+      ? `${report.review.failedTools} failed tool call(s) were recorded; these events do not establish whether the failures were resolved.`
+      : '',
+    report.review.incompleteRuns
+      ? `${report.review.incompleteRuns} agent run(s) had missing, repeated, or invalid boundaries; the affected intervals add no agent runtime.`
+      : '',
+    report.review.interruptedRuns
+      ? `${report.review.interruptedRuns} paired agent run(s) were interrupted. Their runtime ends at the recorded interruption and is included only in the separate agent total.`
       : '',
     report.review.checkpoints.length
       ? `${report.review.checkpoints.length} Git checkpoint(s) are included in the evidence.`
